@@ -5466,6 +5466,7 @@ app.get('/api/my-day', isAuthenticated, isFactionMember, async (req, res) => {
       if (factionKey) {
         const myLoaned = [];
         await Promise.all(ARMORY_SELECTIONS.map(async ({ selection, dataKey, label }) => {
+          let data;
           try {
             // Use v2 API for utilities to get clothing items, v1 for others
             let res;
@@ -5481,7 +5482,6 @@ app.get('/api/my-day', isAuthenticated, isFactionMember, async (req, res) => {
               );
             }
 
-            let data;
             if (selection === 'utilities') {
               // Aggregate loaned/available counts from v2 API response
               data = [];
