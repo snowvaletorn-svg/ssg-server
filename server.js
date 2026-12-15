@@ -13,6 +13,13 @@ const dns = require('dns');
 dns.setDefaultResultOrder('ipv4first');
 dns.setServers(['8.8.8.8', '1.1.1.1']);
 
+// ---- Armory selections (armor, weapons, utilities) ----
+const ARMORY_SELECTIONS = [
+  { selection: 'armor', dataKey: 'armor', label: 'Armor' },
+  { selection: 'utilities', dataKey: 'utilities', label: 'Utilities' },
+  { selection: 'weapons', dataKey: 'weapons', label: 'Weapons' }
+];
+
 const factionData = require('./data/factions');
 const User = require('./models/User');
 const FactionConfig = require('./models/FactionConfig');
@@ -2358,6 +2365,47 @@ app.get('/js/ssg-stock-observer.user.js', (req, res) => {
   });
 });
 
+app.get('/js/ssg-pda-war-layout.user.js', (req, res) => {
+  const scriptPath = path.join(__dirname, 'public', 'js', 'ssg-pda-war-layout.user.js');
+  res.setHeader('Content-Type', 'application/javascript');
+  res.setHeader('Content-Disposition', 'attachment; filename="ssg-pda-war-layout.user.js"');
+  res.sendFile(scriptPath);
+});
+
+// ---- PDA Registration endpoint ----------------------------------------------
+// Dedicated registration for SSG War Layout PDA script
+// Uses Torn API key validation, returns a session token
+app.post('/api/pda/register', async (req, res) => {
+  try {
+    const { apiKey } = req.body || {};
+
+    if (!apiKey || !apiKey.trim()) {
+      return res.json({ success: false, error: 'API key is required' });
+    }
+
+    // Validate the Torn API key using the same helper as the dashboard
+    const check = await validateTornApiKey(apiKey.trim());
+
+    if (!check.valid) {
+      return res.json({ success: false, error: check.error || 'Invalid API key' });
+    }
+
+    // Key is valid - create a session token
+    const token = 'pda_' + btoa(apiKey.trim() + '|' + check.playerId);
+    
+    return res.json({
+      success: true,
+      token: token,
+      playerId: check.playerId,
+      playerName: check.name
+    });
+
+  } catch (err) {
+    console.error('[PDA Register] Error:', err.message);
+    return res.json({ success: false, error: err.message || 'Registration failed' });
+  }
+});
+
 // ---- API: YATA foreign stock data --------------------------------------------
 app.get('/api/yata/travel', isAuthenticated, async (req, res) => {
   try {
@@ -4459,45 +4507,94 @@ app.get('/api/admin/utilities-inventory', isAuthenticated, isLeadershipOrOwnersh
 // and deletes the open request. The armory pages reflect the actual loan
 // automatically through the existing Torn API integration.
 
-// ---- Helper: Fetch available items from all faction armories (armor, temporary, utilities, weapons) ----
-const ARMORY_SELECTIONS = [
-  { selection: 'armor', dataKey: 'armor', label: 'Armor' },
-  { selection: 'temporary', dataKey: 'temporary', label: 'Temporary' },
-  { selection: 'utilities', dataKey: 'utilities', label: 'Utilities' },
-  { selection: 'weapons', dataKey: 'weapons', label: 'Weapons' }
-];
+// ---- API helper with proper error handling ----
+async function tornGet(url, key) {
+  const res = await axios.get(url, { headers: { Authorization: `ApiKey ${key}` } });
+  if (res.data?.error) {
+    throw new Error(`Torn error ${res.data.error.code}: ${res.data.error.error}`);
+  }
+  return res.data;
+}
 
+// ---- Fetch Utilities armory using v2 API (handles pagination & clothing items) ----
+async function fetchUtilities(key) {
+  const byId = new Map();
+  let url = 'https://api.torn.com/v2/faction/inventory?cat=Utilities';
+
+  while (url) {
+    const data = await tornGet(url, key);
+
+    for (const row of data.inventory || []) {
+      const item = byId.get(row.id) || {
+        id: row.id, name: row.name, type: row.type, armory: 'Utilities',
+        available: 0, loaned: 0, total: 0
+      };
+      if (row.loaned) item.loaned += row.amount;
+      else item.available += row.amount;
+      item.total += row.amount;
+      byId.set(row.id, item);
+    }
+
+    url = data._metadata?.links?.next || null; // follow any further pages
+  }
+
+  return [...byId.values()];
+}
+
+// ---- Fetch from API v1 (weapons, armor, loot) ----
+async function fetchArmoryV1({ selection, dataKey, label }, key) {
+  const data = await tornGet(
+    `https://api.torn.com/faction/?selections=${selection}&key=${encodeURIComponent(key)}`,
+    key
+  );
+  return extractArmoryItems(data, dataKey).map(item => ({
+    id: item.ID ?? null,
+    name: item.name || 'Unknown',
+    type: item.type || 'Other',
+    armory: label,
+    available: item.available || 0,
+    loaned: item.loaned || 0,
+    total: item.quantity || 0
+  }));
+}
+
+// ---- Helper: Fetch available items from all faction armories ----
 function extractArmoryItems(raw, dataKey) {
+  // If the entire response is an array, return it directly
   if (Array.isArray(raw)) return raw;
+  
+  // Try to get items using the provided dataKey (e.g., 'utilities', 'loot', 'armor')
   if (dataKey && Array.isArray(raw?.[dataKey])) return raw[dataKey];
+  
+  // Fallback: try common property names where items might be stored
+  const possibleKeys = [dataKey, 'items', 'armoryItems', 'data'];
+  for (const key of possibleKeys) {
+    if (Array.isArray(raw?.[key])) return raw[key];
+  }
+  
+  // Final fallback: check for items at top level
   if (Array.isArray(raw?.items)) return raw.items;
+  
   return [];
 }
 
+// ---- Main: Fetch available items from all faction armories ----
 async function fetchArmoryItems() {
-  const factionKey = await getFactionApiKey();
-  if (!factionKey) return [];
-  const allItems = [];
-  await Promise.all(ARMORY_SELECTIONS.map(async ({ selection, dataKey, label }) => {
-    let data = [];
+  const key = await getFactionApiKey();
+  if (!key) return [];
+
+  const results = await Promise.all(ARMORY_SELECTIONS.map(async config => {
     try {
-      const res = await axios.get(`https://api.torn.com/faction/?selections=${selection}&key=${encodeURIComponent(factionKey)}`);
-      data = extractArmoryItems(res.data, dataKey);
+      return config.selection === 'utilities'
+        ? await fetchUtilities(key)
+        : await fetchArmoryV1(config, key);
     } catch (err) {
-      console.error(`Error fetching ${label} armory data:`, err.message);
+      console.error(`Error fetching ${config.label} armory data:`, err.message);
+      return [];
     }
-    data.forEach(item => {
-      allItems.push({
-        id: item.id || null,
-        name: item.name || 'Unknown',
-        armory: label,
-        available: item.available || 0,
-        loaned: item.loaned || 0,
-        total: item.quantity || 0
-      });
-    });
   }));
-  return allItems;
+
+  return results.flat();
 }
 
 // ---- API: List available armory items (for the request dropdown) ----
@@ -5369,14 +5466,41 @@ app.get('/api/my-day', isAuthenticated, isFactionMember, async (req, res) => {
       if (factionKey) {
         const myLoaned = [];
         await Promise.all(ARMORY_SELECTIONS.map(async ({ selection, dataKey, label }) => {
-          let data = [];
           try {
-            const res = await axios.get(
-              `https://api.torn.com/faction/?selections=${selection}&key=${encodeURIComponent(factionKey)}`
-            );
-            data = extractArmoryItems(res.data, dataKey);
+            // Use v2 API for utilities to get clothing items, v1 for others
+            let res;
+            if (selection === 'utilities') {
+              res = await tornGet(
+                `https://api.torn.com/v2/faction/inventory?cat=Utilities`,
+                factionKey
+              );
+            } else {
+              res = await tornGet(
+                `https://api.torn.com/faction/?selections=${selection}&key=${encodeURIComponent(factionKey)}`,
+                factionKey
+              );
+            }
+
+            let data;
+            if (selection === 'utilities') {
+              // Aggregate loaned/available counts from v2 API response
+              data = [];
+              for (const row of res.inventory || []) {
+                const item = data.find(i => i.id === row.id) || {
+                  id: row.id, name: row.name, type: row.type, armory: 'Utilities',
+                  available: 0, loaned: 0, total: 0
+                };
+                if (row.loaned) item.loaned += row.amount;
+                else item.available += row.amount;
+                item.total += row.amount;
+                if (!data.find(i => i.id === row.id)) data.push(item);
+              }
+            } else {
+              data = extractArmoryItems(res, dataKey);
+            }
           } catch (err) {
             console.error(`Error fetching ${label} armory loans:`, err.message);
+            return;
           }
           data.forEach(item => {
             if (!item.loaned_to || (item.loaned || 0) === 0) return;
@@ -5394,8 +5518,8 @@ app.get('/api/my-day', isAuthenticated, isFactionMember, async (req, res) => {
               myLoaned.push({
                 itemId: item.id || null,
                 itemName: item.name || 'Unknown',
-                armory: label,
-                total: item.quantity || 0,
+                armory: item.armory || label,
+                total: item.total || 0,
                 loaned: item.loaned || 0,
                 available: item.available || 0
               });
