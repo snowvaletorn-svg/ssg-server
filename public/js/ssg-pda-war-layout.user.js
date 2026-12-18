@@ -405,7 +405,7 @@
     // ─── MAIN ─────────────────────────────────────────────────────────────────
     async function fetchMembers() {
         try {
-            showBanner('SSG PDA WAR: Loading member data…', '#2d3748');
+            showBanner('SSG PDA WAR v1.1.6: Loading member data…', '#2d3748');
             var result = await apiRequest('GET', '/api/torn/wars');
             log('API result:', result);
             if (result && result.members) {
@@ -413,8 +413,11 @@
                 dbg('Members loaded:', state.members.length);
                 render();
             } else {
-                var keys = result ? Object.keys(result).join(', ') : '(empty response)';
-                showBanner('SSG PDA WAR: No members in response. Keys: ' + keys, '#ff4444');
+                var info = result === null ? 'null' :
+                           result === undefined ? 'undefined' :
+                           typeof result === 'string' ? 'string(' + result.slice(0,80) + '...)' :
+                           'object(keys:' + Object.keys(result).join(',') + ', members:' + (result.members ? result.members.length : 'missing') + ')';
+                showBanner('SSG PDA WAR: No members. Result: ' + info, '#ff4444');
                 console.log('[SSG PDA WAR] No member list in response:', result);
             }
         } catch (err) {
@@ -428,7 +431,7 @@
         state.pageType = detectPageType();
         log('Detected page type:', state.pageType);
 
-        showBanner('SSG PDA WAR: Script loaded (' + state.pageType + ')', '#2d3748');
+        showBanner('SSG PDA WAR v1.1.6: Script loaded (' + state.pageType + ')', '#2d3748');
 
         if (!(await register())) return;
         startObserver();
