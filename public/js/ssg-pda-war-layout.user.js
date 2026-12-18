@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name SSG War Layout PDA
 // @namespace https://ssg-server.onrender.com
-// @version 1.1.5
+// @version 1.1.6
 // @description War and faction info page member status + cooldown icons - PDA friendly
 // @author SSG Team
 // @license MIT
@@ -413,7 +413,8 @@
                 dbg('Members loaded:', state.members.length);
                 render();
             } else {
-                showBanner('SSG PDA WAR: No member data from server', '#ff4444');
+                var keys = result ? Object.keys(result).join(', ') : '(empty response)';
+                showBanner('SSG PDA WAR: No members in response. Keys: ' + keys, '#ff4444');
                 console.log('[SSG PDA WAR] No member list in response:', result);
             }
         } catch (err) {
