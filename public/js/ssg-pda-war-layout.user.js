@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name SSG War Layout PDA
 // @namespace https://ssg-server.onrender.com
-// @version 1.2.6
+// @version 1.2.8
 // @description War and faction info page member status + cooldown icons - PDA friendly
 // @author SSG Team
 // @license MIT
@@ -43,8 +43,6 @@
     var updateNotice = null;
     function showBanner(text, color) {
         if (updateNotice && color !== '#ff4444') { text = updateNotice; color = '#e67e22'; }
-        // Show only problems (orange/red) unless debug is on:
-        // localStorage.setItem('pda_war_banner', '1')
         var isProblem = color === '#ff4444' || color === '#e67e22';
         var always = localStorage.getItem('pda_war_banner') === '1';
         if (!isProblem && !always) { hideBanner(); return; }
@@ -62,6 +60,21 @@
         document.body.insertBefore(statusBanner, document.body.firstChild);
         statusBanner.textContent = text;
         statusBanner.style.background = color || '#2d3748';
+
+        // Add "Update API Key" button when registered
+        if (load('token') && load('player_id') && !statusBanner.querySelector('#ssg-banner-rekey')) {
+            var rekeyBtn = document.createElement('button');
+            rekeyBtn.id = 'ssg-banner-rekey';
+            rekeyBtn.textContent = 'Update API Key';
+            rekeyBtn.style.cssText =
+                'margin-left:12px;padding:2px 8px;font-size:11px;font-weight:600;color:#fff;' +
+                'background:#3a4455;border:1px solid #556;border-radius:4px;cursor:pointer;';
+            rekeyBtn.addEventListener('click', function () {
+                save('token', ''); save('player_id', '');
+                location.reload();
+            });
+            statusBanner.appendChild(rekeyBtn);
+        }
     }
 
     function hideBanner() {
@@ -80,6 +93,141 @@
     var state = { token: null, factionId: null, members: [], pageType: null };
     var dataLoaded = false;
     var lastFetchInfo = null;
+    var registrationModal = null;
+
+    // ─── REGISTRATION MODAL (works on Desktop + Torn PDA) ──────────────────────
+    function showRegistrationModal() {
+        return new Promise(function (resolve) {
+            if (registrationModal) {
+                registrationModal.remove();
+            }
+
+            var overlay = document.createElement('div');
+            overlay.id = 'ssg-pda-reg-overlay';
+            overlay.style.cssText =
+                'position:fixed;top:0;left:0;right:0;bottom:0;z-index:1000000;' +
+                'background:rgba(0,0,0,0.7);display:flex;align-items:center;justify-content:center;';
+
+            var modal = document.createElement('div');
+            modal.id = 'ssg-pda-reg-modal';
+            modal.style.cssText =
+                'background:#1e2430;border:1px solid #3a4455;border-radius:8px;padding:24px;width:90%;max-width:420px;' +
+                'font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#e4e6eb;' +
+                'box-shadow:0 8px 32px rgba(0,0,0,0.4);';
+
+            modal.innerHTML =
+                '<h2 style="margin:0 0 8px;font-size:18px;font-weight:600;color:#fff;">SSG War Layout PDA</h2>' +
+                '<p style="margin:0 0 20px;font-size:13px;color:#9aa3b2;">Enter your Torn API key to access faction war data.</p>' +
+                '<div style="margin-bottom:16px;">' +
+                '  <label style="display:block;font-size:12px;color:#9aa3b2;margin-bottom:6px;">Server URL</label>' +
+                '  <input id="ssg-reg-server" type="url" value="' + escapeHtml(CONFIG.serverUrl) + '" ' +
+                '    style="width:100%;padding:10px 12px;background:#2d3748;border:1px solid #3a4455;border-radius:6px;' +
+                '       color:#e4e6eb;font-size:14px;box-sizing:border-box;outline:none;" ' +
+                '    placeholder="https://ssg-server.onrender.com">' +
+                '</div>' +
+                '<div style="margin-bottom:20px;">' +
+                '  <label style="display:block;font-size:12px;color:#9aa3b2;margin-bottom:6px;">Your Torn API Key</label>' +
+                '  <input id="ssg-reg-apikey" type="password" autocomplete="off" ' +
+                '    style="width:100%;padding:10px 12px;background:#2d3748;border:1px solid #3a4455;border-radius:6px;' +
+                '       color:#e4e6eb;font-size:14px;box-sizing:border-box;outline:none;" ' +
+                '    placeholder="Paste your Full Access API key here">' +
+                '</div>' +
+                '<div id="ssg-reg-error" style="display:none;margin-bottom:12px;padding:10px;background:#3d1a1a;border:1px solid #5a2a2a;border-radius:6px;font-size:13px;color:#f88;"></div>' +
+                '<div style="display:flex;gap:8px;justify-content:flex-end;">' +
+                '  <button id="ssg-reg-cancel" type="button" style="flex:1;padding:10px;background:transparent;border:1px solid #3a4455;border-radius:6px;color:#9aa3b2;font-size:13px;font-weight:600;cursor:pointer;">Cancel</button>' +
+                '  <button id="ssg-reg-submit" type="button" style="flex:1;padding:10px;background:#2e7d32;border:1px solid #3a8d3e;border-radius:6px;color:#fff;font-size:13px;font-weight:600;cursor:pointer;">Register</button>' +
+                '</div>';
+
+            overlay.appendChild(modal);
+            document.body.appendChild(overlay);
+            registrationModal = overlay;
+
+            var serverInput = modal.querySelector('#ssg-reg-server');
+            var keyInput = modal.querySelector('#ssg-reg-apikey');
+            var errorEl = modal.querySelector('#ssg-reg-error');
+            var submitBtn = modal.querySelector('#ssg-reg-submit');
+            var cancelBtn = modal.querySelector('#ssg-reg-cancel');
+
+            function showError(msg) {
+                errorEl.textContent = msg;
+                errorEl.style.display = 'block';
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Register';
+            }
+
+            function hideError() {
+                errorEl.style.display = 'none';
+            }
+
+            function cleanup() {
+                if (registrationModal && registrationModal.parentNode) {
+                    registrationModal.parentNode.removeChild(registrationModal);
+                }
+                registrationModal = null;
+            }
+
+            submitBtn.addEventListener('click', function () {
+                hideError();
+                var serverUrl = serverInput.value.trim();
+                var apiKey = keyInput.value.trim();
+
+                if (!serverUrl) { showError('Server URL is required'); serverInput.focus(); return; }
+                if (!apiKey) { showError('API key is required'); keyInput.focus(); return; }
+
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Registering...';
+
+                CONFIG.serverUrl = serverUrl.replace(/\/+$/, '');
+                save('server_url', CONFIG.serverUrl);
+
+                apiRequest('POST', '/api/pda/register', { apiKey: apiKey })
+                    .then(function (result) {
+                        if (result.success && result.token) {
+                            state.token = result.token;
+                            state.factionId = CONFIG.factionId;
+                            save('token', result.token);
+                            save('player_id', result.playerId);
+                            save('player_name', result.playerName);
+                            save('faction_id', CONFIG.factionId);
+                            cleanup();
+                            showBanner('SSG PDA WAR: Registered as ' + result.playerName, '#2ecc71');
+                            resolve(true);
+                        } else {
+                            showError(result.error || 'Registration failed');
+                        }
+                    })
+                    .catch(function (err) {
+                        showError(err && err.message ? err.message : 'Network error');
+                    });
+            });
+
+            cancelBtn.addEventListener('click', function () {
+                cleanup();
+                resolve(false);
+            });
+
+            keyInput.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') { submitBtn.click(); }
+            });
+
+            serverInput.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') { keyInput.focus(); }
+            });
+
+            overlay.addEventListener('click', function (e) {
+                if (e.target === overlay) { cleanup(); resolve(false); }
+            });
+
+            // Focus first empty field
+            setTimeout(function () {
+                if (!load('token')) keyInput.focus(); else serverInput.focus();
+            }, 50);
+        });
+    }
+
+    function escapeHtml(str) {
+        return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+    }
 
     // ─── PAGE DETECTION ───────────────────────────────────────────────────────
     function detectPageType() {
@@ -152,36 +300,12 @@
         if (load('token') && load('player_id')) {
             state.token = load('token');
             state.factionId = CONFIG.factionId;
-            showBanner('SSG PDA WAR v1.2.0: Token cached, registered', '#2ecc71');
+            showBanner('SSG PDA WAR v1.2.8: Token cached, registered', '#2ecc71');
             return true;
         }
 
-        var serverUrl = prompt('SSG War Layout PDA\nEnter the SSG Server URL:', CONFIG.serverUrl);
-        if (!serverUrl || !serverUrl.trim()) return false;
-        CONFIG.serverUrl = serverUrl.trim().replace(/\/+$/, '');
-        save('server_url', CONFIG.serverUrl);
-
-        var apiKey = prompt('Enter the Torn API key you use to log in at ' + CONFIG.serverUrl);
-        if (!apiKey || !apiKey.trim()) return false;
-
-        try {
-            var result = await apiRequest('POST', '/api/pda/register', { apiKey: apiKey.trim() });
-            if (result.success && result.token) {
-                state.token = result.token;
-                state.factionId = CONFIG.factionId;
-                save('token', result.token);
-                save('player_id', result.playerId);
-                save('player_name', result.playerName);
-                save('faction_id', CONFIG.factionId);
-                showBanner('SSG PDA WAR v1.2.0: Registered OK', '#2ecc71');
-                return true;
-            }
-            alert('Registration failed: ' + (result.error || 'Unknown error'));
-        } catch (err) {
-            console.error('[SSG PDA WAR] Registration error:', err);
-            alert('Registration failed: ' + (err && err.message ? err.message : err));
-        }
-        return register();
+        var ok = await showRegistrationModal();
+        return ok;
     }
 
     // ─── FORMATTING ───────────────────────────────────────────────────────────
@@ -265,7 +389,7 @@
 
     // ─── RENDER ───────────────────────────────────────────────────────────────
     var observer = null;
-    var VERSION = '1.2.6';
+    var VERSION = '1.2.8';
     var CELL_WIDTH = 190; // px, width of the new Cooldowns column
     var INLINE_STYLE = 'display:inline-flex;flex-wrap:wrap;gap:3px;margin-left:4px;font-size:10px;font-weight:600;line-height:14px;vertical-align:middle;';
     var CELL_INNER_STYLE = 'display:flex;flex-wrap:wrap;gap:3px;align-items:center;font-size:10px;font-weight:600;line-height:14px;';
@@ -511,7 +635,7 @@
         if (state.pageType !== 'info' && state.pageType !== 'war') return;
         log('Detected page type:', state.pageType);
 
-        showBanner('SSG PDA WAR v1.2.0: Script loaded (' + state.pageType + ')', '#2d3748');
+        showBanner('SSG PDA WAR v1.2.8: Script loaded (' + state.pageType + ')', '#2d3748');
 
 
         if (!(await register())) return;
