@@ -1,15 +1,20 @@
 // ==UserScript==
 // @name SSG War Layout PDA
 // @namespace https://ssg-server.onrender.com
-// @version 1.2.1
+// @version 1.2.0
 // @description War and faction info page member status + cooldown icons - PDA friendly
 // @author SSG Team
 // @license MIT
 // @updateURL    https://ssg-server.onrender.com/js/ssg-pda-war-layout.user.js
 // @downloadURL  https://ssg-server.onrender.com/js/ssg-pda-war-layout.user.js
+// @match *://www.torn.com/factions.php*
+// @match *://torn.com/factions.php*
 // @match *://www.torn.com/factions.php?step=war*
+// @match *://www.torn.com/factions.php?step=your*
+// @match *://www.torn.com/factions.php?step=profile*
 // @match *://torn.com/factions.php?step=war*
-// @match *:https://www.torn.com/factions.php?step=your&type=1#/tab=info
+// @match *://torn.com/factions.php?step=your*
+// @match *://torn.com/factions.php?step=profile*
 // @grant GM_xmlhttpRequest
 // @connect ssg-server.onrender.com
 // @connect localhost
@@ -87,6 +92,21 @@
         return 'unknown';
     }
 
+    // True only on the Info and War tabs. Torn switches tabs without reloading,
+    // so this checks the URL hash each time rather than once at startup.
+    function onTargetTab() {
+        if (state.pageType === 'war') return true;
+        if (state.pageType !== 'info') return false;
+        var h = window.location.hash.toLowerCase();
+        var tab = (h.match(/tab=(\w+)/) || [])[1];
+        return !tab || tab === 'info' || /war|rank/.test(h);
+    }
+
+    function clearAll() {
+        document.querySelectorAll('.ssg-pda-badges, .ssg-cd-cell').forEach(function (el) { el.remove(); });
+        hideBanner();
+    }
+
     function load(key) { return localStorage.getItem('pda_war_' + key) || ''; }
     function save(key, value) { localStorage.setItem('pda_war_' + key, String(value == null ? '' : value)); }
 
@@ -132,7 +152,7 @@
         if (load('token') && load('player_id')) {
             state.token = load('token');
             state.factionId = CONFIG.factionId;
-            showBanner('SSG PDA WAR v1.2.1: Token cached, registered', '#2ecc71');
+            showBanner('SSG PDA WAR v1.2.0: Token cached, registered', '#2ecc71');
             return true;
         }
 
@@ -153,7 +173,7 @@
                 save('player_id', result.playerId);
                 save('player_name', result.playerName);
                 save('faction_id', CONFIG.factionId);
-                showBanner('SSG PDA WAR v1.2.1: Registered OK', '#2ecc71');
+                showBanner('SSG PDA WAR v1.2.0: Registered OK', '#2ecc71');
                 return true;
             }
             alert('Registration failed: ' + (result.error || 'Unknown error'));
@@ -245,7 +265,7 @@
 
     // ─── RENDER ───────────────────────────────────────────────────────────────
     var observer = null;
-    var VERSION = '1.2.1';
+    var VERSION = '1.2.0';
     var CELL_WIDTH = 190; // px, width of the new Cooldowns column
     var INLINE_STYLE = 'display:inline-flex;flex-wrap:wrap;gap:3px;margin-left:4px;font-size:10px;font-weight:600;line-height:14px;vertical-align:middle;';
     var CELL_INNER_STYLE = 'display:flex;flex-wrap:wrap;gap:3px;align-items:center;font-size:10px;font-weight:600;line-height:14px;';
@@ -316,6 +336,7 @@
     function render() {
         var byId = {};
         state.members.forEach(function (m) {
+            if (!onTargetTab()) { clearAll(); return; }
             var id = memberId(m);
             if (id) byId[String(id)] = m;
         });
@@ -404,6 +425,7 @@
 
     // ─── MAIN ─────────────────────────────────────────────────────────────────
     async function fetchMembers() {
+        if (!onTargetTab()) return;
         try {
             showBanner('SSG PDA WAR v' + VERSION + ': Loading member data…', '#2d3748');
             var path = state.pageType === 'info' ? '/api/war/member-overview' : '/api/torn/wars';
@@ -455,9 +477,10 @@
     async function init() {
         log('Script loaded:', window.location.href);
         state.pageType = detectPageType();
+        if (state.pageType !== 'info' && state.pageType !== 'war') return;
         log('Detected page type:', state.pageType);
 
-        showBanner('SSG PDA WAR v1.2.1: Script loaded (' + state.pageType + ')', '#2d3748');
+        showBanner('SSG PDA WAR v1.2.0: Script loaded (' + state.pageType + ')', '#2d3748');
 
 
         if (!(await register())) return;
