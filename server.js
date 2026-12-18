@@ -95,9 +95,8 @@ const {
   computeStatPercentages,
   fetchSpyUser
 } = require('./services/intelService');
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
 // CAT SCRIPT BACKEND â-” COMMENTED OUT FOR FUTURE USE
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 // const CatUser = require('./models/CatUser');
 // const CatCall = require('./models/CatCall');
 // const CatStatus = require('./models/CatStatus');
@@ -141,6 +140,35 @@ async function deduplicateRequest(key, fetchFn) {
 
 const isProduction = process.env.NODE_ENV === 'production';
 const app = express();
+
+// ── Torn API TTL cache (prevents hammering Torn during testing) ──
+// Cache key: originalUrl. TTL: 60 seconds. Set TORN_CACHE_TTL to override.
+const tornCache = new Map();
+const TORN_CACHE_TTL = parseInt(process.env.TORN_CACHE_TTL) || 60000;
+
+function tornCacheMiddleware(req, res, next) {
+  const key = req.originalUrl;
+  const now = Date.now();
+  const entry = tornCache.get(key);
+  if (entry && now - entry.timestamp < TORN_CACHE_TTL) {
+    return res.json(entry.data);
+  }
+  // Intercept res.json to cache the payload
+  const origJson = res.json.bind(res);
+  res.json = function (data) {
+    tornCache.set(key, { data, timestamp: now });
+    // Cap cache size
+    if (tornCache.size > 200) {
+      const firstKey = tornCache.keys().next().value;
+      tornCache.delete(firstKey);
+    }
+    return origJson(data);
+  };
+  next();
+}
+
+app.use('/api/torn/*', tornCacheMiddleware);
+
 const PORT = process.env.PORT || 3000;
 
 // ---- CONSTANTS ----------------------------------------------------------------
@@ -1348,22 +1376,22 @@ app.post('/api/login', async (req, res) => {
   res.json({ success: true, user: { username: tornName } });
 });
 
-// Dashboard
+// Dashboard landing page — grid of section cards
 app.get('/dashboard', isAuthenticated, async (req, res) => {
   const isEmployee = req.session.user?.accountType === 'employee';
   const positionGroup = getEffectivePositionGroup(req);
   const factionPosition = req.session.user?.factionPosition;
   const isImpersonating = hasPositionGroup(req.session.user, 'ownership') && req.session.impersonateRole;
 
-  if (isEmployee) {
-    // Employee accounts skip the faction gate and get the employee dashboard
-    const user = await User.findOne({ tornPlayerId: req.session.userId });
-    const factionKey = await getFactionApiKey();
+  const user = await User.findOne({ tornPlayerId: req.session.userId });
+  const pinnedSections = user?.pinnedSections || [];
 
-    return res.render('dashboard', {
+  if (isEmployee) {
+    const factionKey = await getFactionApiKey();
+    return res.render('landing', {
       user: req.session.user,
-      accessibleTraining: [], // Employees get no training access
-      // Presence flag only â-” decrypted key material must never reach the HTML
+      pinnedSections,
+      accessibleTraining: [],
       hasSavedKey: !!user?.tornApiKey,
       tornApiKey: null,
       userEmail: null,
@@ -1376,45 +1404,37 @@ app.get('/dashboard', isAuthenticated, async (req, res) => {
       isImpersonating: false,
       impersonatedRole: null,
       availableRoles: [],
-      isCompaniesAccess: true, // Employees see the Companies nav item (their own company)
+      isCompaniesAccess: true,
       isEmployee: true,
       isTestUser: !!req.session.user?.isTestUser,
       isUtilityLoaning: false
     });
   }
 
-  // Check if user is in faction (all faction members get basic access)
   let canAccess = !!positionGroup;
   if (!canAccess) {
     const factionCheck = await isPlayerInFaction(req.session.userId);
     canAccess = factionCheck.inFaction;
   }
-
   if (!canAccess) return res.redirect('/?error=no_access');
 
-  const user = await User.findOne({ tornPlayerId: req.session.userId });
-
-  // Calculate permissions based on EFFECTIVE impersonated role
   const isOwner = positionGroup === 'ownership';
   const realIsOwner = hasPositionGroup(req.session.user, 'ownership');
   const isLeadership = ['ownership', 'leadership'].includes(positionGroup);
   const isWarlordRole = ['ownership', 'leadership', 'warlord'].includes(positionGroup);
 
-  // Companies page access: every faction member can view (they see their own
-  // companies â-” directed and/or worked at); employees see their logged-in company.
   const accessibleCompanies = await getAccessibleCompaniesForUser(req);
   const isCompaniesAccess = accessibleCompanies.length > 0;
 
   const factionKey = await getFactionApiKey();
-
   const accessibleTraining = TRAINING_CHANNELS.filter(ch =>
     positionGroup && ch.positionGroups.includes(positionGroup)
   );
 
-  res.render('dashboard', {
+  res.render('landing', {
     user: req.session.user,
+    pinnedSections,
     accessibleTraining,
-    // Presence flag only â-” decrypted key material must never reach the HTML
     hasSavedKey: !!user?.tornApiKey,
     tornApiKey: null,
     userEmail: user?.email || null,
@@ -1432,6 +1452,534 @@ app.get('/dashboard', isAuthenticated, async (req, res) => {
     isTestUser: false,
     isUtilityLoaning: await isUtilityLoaningUser(req.session.user)
   });
+});
+
+// ── Standalone detail pages (split from the Personal Stats dashboard section) ──
+// Must come before the /dashboard/:section catch-all route
+app.get('/dashboard/honors', isAuthenticated, async (req, res) => {
+  const isEmployee = req.session.user?.accountType === 'employee';
+  const positionGroup = getEffectivePositionGroup(req);
+  const isImpersonating = hasPositionGroup(req.session.user, 'ownership') && req.session.impersonateRole;
+  const user = await User.findOne({ tornPlayerId: req.session.userId });
+
+  const isOwner = positionGroup === 'ownership';
+  const realIsOwner = hasPositionGroup(req.session.user, 'ownership');
+  const isLeadership = ['ownership', 'leadership'].includes(positionGroup);
+  const accessibleCompanies = await getAccessibleCompaniesForUser(req);
+  const isCompaniesAccess = accessibleCompanies.length > 0;
+
+  res.render('honors', {
+    user: req.session.user,
+    pinnedSections: user?.pinnedSections || [],
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
+    isOwner,
+    realIsOwner,
+    isLeadership,
+    isCompaniesAccess,
+    isEmployee,
+    isImpersonating,
+    impersonatedRole: req.session.impersonateRole || null,
+    isTestUser: !!req.session.user?.isTestUser,
+    isUtilityLoaning: await isUtilityLoaningUser(req.session.user)
+  });
+});
+
+app.get('/dashboard/crime-record', isAuthenticated, async (req, res) => {
+  const isEmployee = req.session.user?.accountType === 'employee';
+  const positionGroup = getEffectivePositionGroup(req);
+  const isImpersonating = hasPositionGroup(req.session.user, 'ownership') && req.session.impersonateRole;
+  const user = await User.findOne({ tornPlayerId: req.session.userId });
+
+  const isOwner = positionGroup === 'ownership';
+  const realIsOwner = hasPositionGroup(req.session.user, 'ownership');
+  const isLeadership = ['ownership', 'leadership'].includes(positionGroup);
+  const accessibleCompanies = await getAccessibleCompaniesForUser(req);
+  const isCompaniesAccess = accessibleCompanies.length > 0;
+
+  res.render('crime-record', {
+    user: req.session.user,
+    pinnedSections: user?.pinnedSections || [],
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
+    isOwner,
+    realIsOwner,
+    isLeadership,
+    isCompaniesAccess,
+    isEmployee,
+    isImpersonating,
+    impersonatedRole: req.session.impersonateRole || null,
+    isTestUser: !!req.session.user?.isTestUser,
+    isUtilityLoaning: await isUtilityLoaningUser(req.session.user)
+  });
+});
+
+app.get('/dashboard/racing', isAuthenticated, async (req, res) => {
+  const isEmployee = req.session.user?.accountType === 'employee';
+  const positionGroup = getEffectivePositionGroup(req);
+  const isImpersonating = hasPositionGroup(req.session.user, 'ownership') && req.session.impersonateRole;
+  const user = await User.findOne({ tornPlayerId: req.session.userId });
+
+  const isOwner = positionGroup === 'ownership';
+  const realIsOwner = hasPositionGroup(req.session.user, 'ownership');
+  const isLeadership = ['ownership', 'leadership'].includes(positionGroup);
+  const accessibleCompanies = await getAccessibleCompaniesForUser(req);
+  const isCompaniesAccess = accessibleCompanies.length > 0;
+
+  res.render('racing', {
+    user: req.session.user,
+    pinnedSections: user?.pinnedSections || [],
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
+    isOwner,
+    realIsOwner,
+    isLeadership,
+    isCompaniesAccess,
+    isEmployee,
+    isImpersonating,
+    impersonatedRole: req.session.impersonateRole || null,
+    isTestUser: !!req.session.user?.isTestUser,
+    isUtilityLoaning: await isUtilityLoaningUser(req.session.user)
+  });
+});
+
+// ── Standalone Member Overview page (split out of the Admin Panel) ──
+// Must come before the /dashboard/:section catch-all route
+app.get('/dashboard/member-overview', isAuthenticated, async (req, res) => {
+  const isEmployee = req.session.user?.accountType === 'employee';
+  const positionGroup = getEffectivePositionGroup(req);
+  const isImpersonating = hasPositionGroup(req.session.user, 'ownership') && req.session.impersonateRole;
+  const user = await User.findOne({ tornPlayerId: req.session.userId });
+
+  const isOwner = positionGroup === 'ownership';
+  const realIsOwner = hasPositionGroup(req.session.user, 'ownership');
+  const isLeadership = ['ownership', 'leadership'].includes(positionGroup);
+  const accessibleCompanies = await getAccessibleCompaniesForUser(req);
+  const isCompaniesAccess = accessibleCompanies.length > 0;
+
+  res.render('member-overview', {
+    user: req.session.user,
+    pinnedSections: user?.pinnedSections || [],
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
+    isOwner,
+    realIsOwner,
+    isLeadership,
+    isCompaniesAccess,
+    isEmployee,
+    isImpersonating,
+    impersonatedRole: req.session.impersonateRole || null,
+    isTestUser: !!req.session.user?.isTestUser,
+    isUtilityLoaning: await isUtilityLoaningUser(req.session.user)
+  });
+});
+
+// ── Standalone Admin Sub-Pages ──
+// Must come before the /dashboard/:section catch-all route
+
+app.get('/dashboard/admin', isAuthenticated, async (req, res) => {
+  const isEmployee = req.session.user?.accountType === 'employee';
+  const positionGroup = getEffectivePositionGroup(req);
+  const isImpersonating = hasPositionGroup(req.session.user, 'ownership') && req.session.impersonateRole;
+  const user = await User.findOne({ tornPlayerId: req.session.userId });
+
+  const isOwner = positionGroup === 'ownership';
+  const realIsOwner = hasPositionGroup(req.session.user, 'ownership');
+  const isLeadership = ['ownership', 'leadership'].includes(positionGroup);
+  const accessibleCompanies = await getAccessibleCompaniesForUser(req);
+  const isCompaniesAccess = accessibleCompanies.length > 0;
+
+  res.render('admin', {
+    user: req.session.user,
+    pinnedSections: user?.pinnedSections || [],
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
+    isOwner,
+    realIsOwner,
+    isLeadership,
+    isCompaniesAccess,
+    isEmployee,
+    isImpersonating,
+    impersonatedRole: req.session.impersonateRole || null,
+    isTestUser: !!req.session.user?.isTestUser,
+    isUtilityLoaning: await isUtilityLoaningUser(req.session.user)
+  });
+});
+
+// Member Overview page (admin section)
+app.get('/dashboard/admin/member-overview', isAuthenticated, async (req, res) => {
+  const isEmployee = req.session.user?.accountType === 'employee';
+  const positionGroup = getEffectivePositionGroup(req);
+  const isImpersonating = hasPositionGroup(req.session.user, 'ownership') && req.session.impersonateRole;
+  const user = await User.findOne({ tornPlayerId: req.session.userId });
+
+  const isOwner = positionGroup === 'ownership';
+  const realIsOwner = hasPositionGroup(req.session.user, 'ownership');
+  const isLeadership = ['ownership', 'leadership'].includes(positionGroup);
+  const accessibleCompanies = await getAccessibleCompaniesForUser(req);
+  const isCompaniesAccess = accessibleCompanies.length > 0;
+
+  res.render('member-overview', {
+    user: req.session.user,
+    pinnedSections: user?.pinnedSections || [],
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
+    isOwner,
+    realIsOwner,
+    isLeadership,
+    isCompaniesAccess,
+    isEmployee,
+    isImpersonating,
+    impersonatedRole: req.session.impersonateRole || null,
+    isTestUser: !!req.session.user?.isTestUser,
+    isUtilityLoaning: await isUtilityLoaningUser(req.session.user)
+  });
+});
+
+app.get('/dashboard/admin/member-equipment', isAuthenticated, async (req, res) => {
+  const isEmployee = req.session.user?.accountType === 'employee';
+  const positionGroup = getEffectivePositionGroup(req);
+  const isImpersonating = hasPositionGroup(req.session.user, 'ownership') && req.session.impersonateRole;
+  const user = await User.findOne({ tornPlayerId: req.session.userId });
+
+  const isOwner = positionGroup === 'ownership';
+  const realIsOwner = hasPositionGroup(req.session.user, 'ownership');
+  const isLeadership = ['ownership', 'leadership'].includes(positionGroup);
+  const accessibleCompanies = await getAccessibleCompaniesForUser(req);
+  const isCompaniesAccess = accessibleCompanies.length > 0;
+
+  res.render('admin-member-equipment', {
+    user: req.session.user,
+    pinnedSections: user?.pinnedSections || [],
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
+    isOwner,
+    realIsOwner,
+    isLeadership,
+    isCompaniesAccess,
+    isEmployee,
+    isImpersonating,
+    impersonatedRole: req.session.impersonateRole || null,
+    isTestUser: !!req.session.user?.isTestUser,
+    isUtilityLoaning: await isUtilityLoaningUser(req.session.user)
+  });
+});
+
+app.get('/dashboard/admin/faction-loans', isAuthenticated, async (req, res) => {
+  const isEmployee = req.session.user?.accountType === 'employee';
+  const positionGroup = getEffectivePositionGroup(req);
+  const isImpersonating = hasPositionGroup(req.session.user, 'ownership') && req.session.impersonateRole;
+  const user = await User.findOne({ tornPlayerId: req.session.userId });
+
+  const isOwner = positionGroup === 'ownership';
+  const realIsOwner = hasPositionGroup(req.session.user, 'ownership');
+  const isLeadership = ['ownership', 'leadership'].includes(positionGroup);
+  const accessibleCompanies = await getAccessibleCompaniesForUser(req);
+  const isCompaniesAccess = accessibleCompanies.length > 0;
+
+  res.render('admin-faction-loans', {
+    user: req.session.user,
+    pinnedSections: user?.pinnedSections || [],
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
+    isOwner,
+    realIsOwner,
+    isLeadership,
+    isCompaniesAccess,
+    isEmployee,
+    isImpersonating,
+    impersonatedRole: req.session.impersonateRole || null,
+    isTestUser: !!req.session.user?.isTestUser,
+    isUtilityLoaning: await isUtilityLoaningUser(req.session.user)
+  });
+});
+
+app.get('/dashboard/admin/weapon-armor', isAuthenticated, async (req, res) => {
+  const isEmployee = req.session.user?.accountType === 'employee';
+  const positionGroup = getEffectivePositionGroup(req);
+  const isImpersonating = hasPositionGroup(req.session.user, 'ownership') && req.session.impersonateRole;
+  const user = await User.findOne({ tornPlayerId: req.session.userId });
+
+  const isOwner = positionGroup === 'ownership';
+  const realIsOwner = hasPositionGroup(req.session.user, 'ownership');
+  const isLeadership = ['ownership', 'leadership'].includes(positionGroup);
+  const accessibleCompanies = await getAccessibleCompaniesForUser(req);
+  const isCompaniesAccess = accessibleCompanies.length > 0;
+
+  res.render('admin-weapon-armor', {
+    user: req.session.user,
+    pinnedSections: user?.pinnedSections || [],
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
+    isOwner,
+    realIsOwner,
+    isLeadership,
+    isCompaniesAccess,
+    isEmployee,
+    isImpersonating,
+    impersonatedRole: req.session.impersonateRole || null,
+    isTestUser: !!req.session.user?.isTestUser,
+    isUtilityLoaning: await isUtilityLoaningUser(req.session.user)
+  });
+});
+
+app.get('/dashboard/admin/medical-inventory', isAuthenticated, async (req, res) => {
+  const isEmployee = req.session.user?.accountType === 'employee';
+  const positionGroup = getEffectivePositionGroup(req);
+  const isImpersonating = hasPositionGroup(req.session.user, 'ownership') && req.session.impersonateRole;
+  const user = await User.findOne({ tornPlayerId: req.session.userId });
+
+  const isOwner = positionGroup === 'ownership';
+  const realIsOwner = hasPositionGroup(req.session.user, 'ownership');
+  const isLeadership = ['ownership', 'leadership'].includes(positionGroup);
+  const accessibleCompanies = await getAccessibleCompaniesForUser(req);
+  const isCompaniesAccess = accessibleCompanies.length > 0;
+
+  res.render('admin-medical-inventory', {
+    user: req.session.user,
+    pinnedSections: user?.pinnedSections || [],
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
+    isOwner,
+    realIsOwner,
+    isLeadership,
+    isCompaniesAccess,
+    isEmployee,
+    isImpersonating,
+    impersonatedRole: req.session.impersonateRole || null,
+    isTestUser: !!req.session.user?.isTestUser,
+    isUtilityLoaning: await isUtilityLoaningUser(req.session.user)
+  });
+});
+
+app.get('/dashboard/admin/drug-inventory', isAuthenticated, async (req, res) => {
+  const isEmployee = req.session.user?.accountType === 'employee';
+  const positionGroup = getEffectivePositionGroup(req);
+  const isImpersonating = hasPositionGroup(req.session.user, 'ownership') && req.session.impersonateRole;
+  const user = await User.findOne({ tornPlayerId: req.session.userId });
+
+  const isOwner = positionGroup === 'ownership';
+  const realIsOwner = hasPositionGroup(req.session.user, 'ownership');
+  const isLeadership = ['ownership', 'leadership'].includes(positionGroup);
+  const accessibleCompanies = await getAccessibleCompaniesForUser(req);
+  const isCompaniesAccess = accessibleCompanies.length > 0;
+
+  res.render('admin-drug-inventory', {
+    user: req.session.user,
+    pinnedSections: user?.pinnedSections || [],
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
+    isOwner,
+    realIsOwner,
+    isLeadership,
+    isCompaniesAccess,
+    isEmployee,
+    isImpersonating,
+    impersonatedRole: req.session.impersonateRole || null,
+    isTestUser: !!req.session.user?.isTestUser,
+    isUtilityLoaning: await isUtilityLoaningUser(req.session.user)
+  });
+});
+
+app.get('/dashboard/admin/utilities-inventory', isAuthenticated, async (req, res) => {
+  const isEmployee = req.session.user?.accountType === 'employee';
+  const positionGroup = getEffectivePositionGroup(req);
+  const isImpersonating = hasPositionGroup(req.session.user, 'ownership') && req.session.impersonateRole;
+  const user = await User.findOne({ tornPlayerId: req.session.userId });
+
+  const isOwner = positionGroup === 'ownership';
+  const realIsOwner = hasPositionGroup(req.session.user, 'ownership');
+  const isLeadership = ['ownership', 'leadership'].includes(positionGroup);
+  const accessibleCompanies = await getAccessibleCompaniesForUser(req);
+  const isCompaniesAccess = accessibleCompanies.length > 0;
+
+  res.render('admin-utilities-inventory', {
+    user: req.session.user,
+    pinnedSections: user?.pinnedSections || [],
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
+    isOwner,
+    realIsOwner,
+    isLeadership,
+    isCompaniesAccess,
+    isEmployee,
+    isImpersonating,
+    impersonatedRole: req.session.impersonateRole || null,
+    isTestUser: !!req.session.user?.isTestUser,
+    isUtilityLoaning: await isUtilityLoaningUser(req.session.user)
+  });
+});
+
+app.get('/dashboard/admin/weekly-snapshot', isAuthenticated, async (req, res) => {
+  const positionGroup = getEffectivePositionGroup(req);
+  if (positionGroup !== 'ownership') {
+    return res.redirect('/dashboard/admin');
+  }
+
+  const isEmployee = req.session.user?.accountType === 'employee';
+  const isImpersonating = hasPositionGroup(req.session.user, 'ownership') && req.session.impersonateRole;
+  const user = await User.findOne({ tornPlayerId: req.session.userId });
+
+  const isOwner = positionGroup === 'ownership';
+  const realIsOwner = hasPositionGroup(req.session.user, 'ownership');
+  const isLeadership = ['ownership', 'leadership'].includes(positionGroup);
+  const accessibleCompanies = await getAccessibleCompaniesForUser(req);
+  const isCompaniesAccess = accessibleCompanies.length > 0;
+
+  res.render('admin-weekly-snapshot', {
+    user: req.session.user,
+    pinnedSections: user?.pinnedSections || [],
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
+    isOwner,
+    realIsOwner,
+    isLeadership,
+    isCompaniesAccess,
+    isEmployee,
+    isImpersonating,
+    impersonatedRole: req.session.impersonateRole || null,
+    isTestUser: !!req.session.user?.isTestUser,
+    isUtilityLoaning: await isUtilityLoaningUser(req.session.user)
+  });
+});
+
+// Dashboard section page — renders the requested section as the default view
+app.get('/dashboard/:section', isAuthenticated, async (req, res) => {
+  const isEmployee = req.session.user?.accountType === 'employee';
+  const positionGroup = getEffectivePositionGroup(req);
+  const factionPosition = req.session.user?.factionPosition;
+  const isImpersonating = hasPositionGroup(req.session.user, 'ownership') && req.session.impersonateRole;
+  const defaultSection = req.params.section;
+
+  const user = await User.findOne({ tornPlayerId: req.session.userId });
+  const pinnedSections = user?.pinnedSections || [];
+
+  if (isEmployee) {
+    const factionKey = await getFactionApiKey();
+    return res.render('dashboard', {
+      user: req.session.user,
+      defaultSection,
+      pinnedSections,
+      accessibleTraining: [],
+      hasSavedKey: !!user?.tornApiKey,
+      tornApiKey: null,
+      userEmail: null,
+      isOwner: false,
+      realIsOwner: false,
+      isLeadership: false,
+      isWarlord: false,
+      hasFactionKey: !!factionKey,
+      factionPosition: null,
+      isImpersonating: false,
+      impersonatedRole: null,
+      availableRoles: [],
+      isCompaniesAccess: true,
+      isEmployee: true,
+      isTestUser: !!req.session.user?.isTestUser,
+      isUtilityLoaning: false
+    });
+  }
+
+  let canAccess = !!positionGroup;
+  if (!canAccess) {
+    const factionCheck = await isPlayerInFaction(req.session.userId);
+    canAccess = factionCheck.inFaction;
+  }
+  if (!canAccess) return res.redirect('/?error=no_access');
+
+  const isOwner = positionGroup === 'ownership';
+  const realIsOwner = hasPositionGroup(req.session.user, 'ownership');
+  const isLeadership = ['ownership', 'leadership'].includes(positionGroup);
+  const isWarlordRole = ['ownership', 'leadership', 'warlord'].includes(positionGroup);
+
+  const accessibleCompanies = await getAccessibleCompaniesForUser(req);
+  const isCompaniesAccess = accessibleCompanies.length > 0;
+
+  const factionKey = await getFactionApiKey();
+  const accessibleTraining = TRAINING_CHANNELS.filter(ch =>
+    positionGroup && ch.positionGroups.includes(positionGroup)
+  );
+
+  res.render('dashboard', {
+    user: req.session.user,
+    defaultSection,
+    pinnedSections,
+    accessibleTraining,
+    hasSavedKey: !!user?.tornApiKey,
+    tornApiKey: null,
+    userEmail: user?.email || null,
+    isOwner,
+    realIsOwner,
+    isLeadership,
+    isWarlord: isWarlordRole,
+    hasFactionKey: !!factionKey,
+    factionPosition: factionPosition,
+    isImpersonating,
+    impersonatedRole: req.session.impersonateRole || null,
+    availableRoles: Object.keys(POSITIONS),
+    isCompaniesAccess,
+    isEmployee: false,
+    isTestUser: false,
+    isUtilityLoaning: await isUtilityLoaningUser(req.session.user)
+  });
+});
+
+// ---- API: Get user's pinned dashboard sections ----------------------------------
+app.get('/api/user/favorites', isAuthenticated, async (req, res) => {
+  try {
+    const user = await User.findOne({ tornPlayerId: req.session.userId }, 'pinnedSections');
+    res.json({ pinnedSections: user?.pinnedSections || [] });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load pinned sections: ' + err.message });
+  }
+});
+
+// ---- API: Pin a dashboard section ----------------------------------------------
+app.post('/api/user/favorites/:sectionId', isAuthenticated, async (req, res) => {
+  try {
+    const { sectionId } = req.params;
+    if (!sectionId) return res.status(400).json({ error: 'Section ID is required' });
+
+    const user = await User.findOne({ tornPlayerId: req.session.userId });
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    const pinned = user.pinnedSections || [];
+    if (pinned.includes(sectionId)) {
+      return res.json({ success: true, pinnedSections: pinned, message: 'Already pinned' });
+    }
+    if (pinned.length >= 6) {
+      return res.status(400).json({ error: 'Maximum of 6 pinned sections reached' });
+    }
+
+    pinned.push(sectionId);
+    await User.findOneAndUpdate(
+      { tornPlayerId: req.session.userId },
+      { pinnedSections: pinned, updatedAt: new Date() }
+    );
+    res.json({ success: true, pinnedSections: pinned });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to pin section: ' + err.message });
+  }
+});
+
+// ---- API: Unpin a dashboard section --------------------------------------------
+app.delete('/api/user/favorites/:sectionId', isAuthenticated, async (req, res) => {
+  try {
+    const { sectionId } = req.params;
+    if (!sectionId) return res.status(400).json({ error: 'Section ID is required' });
+
+    const user = await User.findOne({ tornPlayerId: req.session.userId });
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    const pinned = (user.pinnedSections || []).filter(id => id !== sectionId);
+    await User.findOneAndUpdate(
+      { tornPlayerId: req.session.userId },
+      { pinnedSections: pinned, updatedAt: new Date() }
+    );
+    res.json({ success: true, pinnedSections: pinned });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to unpin section: ' + err.message });
+  }
 });
 
 // Logout

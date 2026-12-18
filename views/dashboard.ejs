@@ -13,22 +13,7 @@
 </head>
 
 <body>
-  <div class="landscape-notice">
-    For the best experience on mobile, please rotate your device to landscape mode.
-  </div>
-  <div class="navbar">
-    <div class="container">
-      <h1>SSG Server</h1>
-      <div class="nav-links">
-        <span class="welcome-text">Welcome, <strong>
-            <%= user.ssgNick || user.username %>
-          </strong></span>
-        <button class="btn btn-outline" onclick="openHelp('profile')">❓ Help</button>
-        <a href="/" class="btn">Home</a>
-        <a href="/logout" class="btn btn-danger">Logout</a>
-      </div>
-    </div>
-  </div>
+  <%- include('partials/top-nav'); %>
 
   <!-- ── PERSISTENT IMPERSONATION BANNER ── -->
   <% if (isImpersonating) { %>
@@ -48,48 +33,12 @@
     <div class="dashboard">
       <div class="dashboard-layout">
 
-        <!-- Sidebar -->
-        <aside class="sidebar">
-          <nav class="sidebar-nav">
-                        <% if (!isEmployee) { %>
-            <a href="#my-day" class="nav-item active" onclick="showSection('my-day', this)">🏠 My Day</a>
-            <a href="#profile" class="nav-item" onclick="showSection('profile', this)">👤 Profile</a>
-            <a href="#torn" class="nav-item" onclick="showSection('torn', this)">🎮 Personal Stats</a>
-            <a href="#gym-gains" class="nav-item" onclick="showSection('gym-gains', this)">💪 Gym Gains</a>
-            <% } %>
-            <a href="#targets" class="nav-item" onclick="showSection('targets', this)">🎯 Targets</a>
-            <% if (!isEmployee) { %>
-            <a href="#faction" class="nav-item" onclick="showSection('faction', this)">⚔️ Faction</a>
-            <% } %>
-            <a href="#travel" class="nav-item" onclick="showSection('travel', this)">✈️ Travel</a>
-            <% if (!isEmployee) { %>
-            <a href="#training" class="nav-item" onclick="showSection('training', this)">📚 Training</a>
-            <% } %>
-            <a href="#bank-rates" class="nav-item" onclick="showSection('bank-rates', this)">🏦 Bank Rates</a>
-            <% if (!isEmployee) { %>
-            <a href="#war" class="nav-item" onclick="showSection('war', this)">🪖 War</a>
-            <% } %>
-            <a href="#stocks" class="nav-item" onclick="showSection('stocks', this)">📈 Stocks</a>
-            <a href="#competition" class="nav-item" onclick="showSection('competition', this)">🏆 Competition</a>
-            <% if (!isEmployee) { %>
-            <a href="#oc" class="nav-item" onclick="showSection('oc', this)">🗝️ OC Tracking</a>
-            <% } %>
-            <a href="#scripts" class="nav-item" onclick="showSection('scripts', this)">📜 Scripts</a>
-            <% if (isEmployee ? isCompaniesAccess : true) { %>
-              <a href="#companies" class="nav-item" onclick="showSection('companies', this)">🏢 Companies</a>
-              <% } %>
-                <% if (isOwner || isLeadership) { %>
-                  <a href="#admin" class="nav-item" onclick="showSection('admin', this)">🛡️ Admin</a>
-                  <% } %>
-          </nav>
-        </aside>
-
         <!-- Main Content -->
         <main class="dashboard-content">
 
           <!-- ── MY DAY ── -->
           <% if (!isEmployee) { %>
-          <section id="my-day" class="section active">
+          <section id="my-day" class="section <%= defaultSection === 'my-day' ? 'active' : '' %>">
             <div class="section-header">
               <h3>🏠 My Day</h3>
               <div style="display:flex;gap:0.75rem;align-items:center;">
@@ -105,7 +54,7 @@
             </div>
           </section>
             <!-- ── PROFILE ── -->
-          <section id="profile" class="section">
+          <section id="profile" class="section <%= defaultSection === 'profile' ? 'active' : '' %>">
             <div class="section-header">
               <h3>Your Profile</h3>
               <button class="btn btn-small btn-outline" onclick="openHelp('profile')">❓ Help</button>
@@ -197,22 +146,6 @@
                     </div>
                   </div>
                 </div>
-
-                <!-- Torn Email
-            <div class="card mt-2">
-              <div class="card-header">📧 Torn Email Address</div>
-              <% if (isOwner || isLeadership) { %>
-                <div class="card-body">
-                  <div style="display:flex;gap:0.5rem;align-items:center;">
-                    <input type="email" id="email-input" class="form-input" value="<%= userEmail || '' %>"
-                      placeholder="Enter your email address" style="flex:1;" />
-                    <button class="btn btn-primary btn-small" onclick="saveUserEmail()">Save</button>
-                  </div>
-                  <div id="email-status" style="margin-top:0.5rem;"></div>
-                </div>
-                <% } %>
-                  <div class="card-body">
-                  </div>-->
 
                 <!-- Personal Torn API Key -->
                 <div class="card mt-2">
@@ -333,7 +266,7 @@
 
 
           <!-- ── TORN STATS ── -->
-          <section id="torn" class="section">
+          <section id="torn" class="section <%= defaultSection === 'torn' ? 'active' : '' %>">
             <div class="section-header">
               <h3>Your Personal Stats</h3>
               <button class="btn btn-primary btn-small" onclick="refreshTornUserData()">↻ Refresh</button>
@@ -358,65 +291,10 @@
                 <p>Loading goals...</p>
               </div>
             </div>
-
-            <div class="section-header" style="margin-top:2rem;">
-              <h3>Honors, Merits & Awards</h3>
-              <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
-                <select id="honors-filter" class="channel-dropdown" onchange="filterHonors()">
-                  <option value="all">All</option>
-                  <option value="earned">Earned only</option>
-                  <option value="unearned">Not earned</option>
-                </select>
-                <select id="honors-sort" class="channel-dropdown" onchange="filterHonors()">
-                  <option value="earned-first">Earned first</option>
-                  <option value="unearned-first">Unearned first</option>
-                  <option value="rarity-asc">Rarity (rarest first)</option>
-                  <option value="rarity-desc">Rarity (common first)</option>
-                  <option value="name">Name A-Z</option>
-                </select>
-                <button class="btn btn-primary btn-small" onclick="fetchHonors()">Load</button>
-              </div>
-            </div>
-            <div id="honors-data">
-              <div class="empty-state">
-                <span class="empty-icon">🏅</span>
-                <p>Click Load to fetch your honors, merits and awards.</p>
-              </div>
-            </div>
-            <div id="honors-table-container"></div>
-
-            <div class="section-header" style="margin-top:2rem;">
-              <h3>Crime Record</h3>
-              <button class="btn btn-primary btn-small" onclick="fetchCrimeExp()">Load</button>
-            </div>
-            <div id="crime-exp-data">
-              <div class="empty-state">
-                <span class="empty-icon">🔪</span>
-                <p>Click Load to fetch your crime record.</p>
-              </div>
-            </div>
-
-            <!-- Racing Stats -->
-            <div class="section-header" style="margin-top:2rem;">
-              <h3>Racing Stats</h3>
-              <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
-                <label style="font-size:0.75rem;color:#888;">Last</label>
-                <input id="racing-limit" type="number" value="100" min="1" max="1000"
-                  style="width:60px;background:#1a1919;border:1px solid #333;color:#c0bcbc;border-radius:4px;padding:2px 6px;font-size:0.8rem;">
-                <label style="font-size:0.75rem;color:#888;">races</label>
-                <button class="btn btn-primary btn-small" onclick="fetchRacingStats()">Load</button>
-              </div>
-            </div>
-            <div id="racing-stats-data">
-              <div class="empty-state">
-                <span class="empty-icon">🏎️</span>
-                <p>Set a limit and click Load to fetch your racing stats.</p>
-              </div>
-            </div>
           </section>
 
           <!-- ── GYM GAINS ── -->
-          <section id="gym-gains" class="section">
+          <section id="gym-gains" class="section <%= defaultSection === 'gym-gains' ? 'active' : '' %>">
             <div class="section-header">
               <h3>💪 Gym Gains Estimator</h3>
               <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
@@ -561,7 +439,7 @@
           </section>
 
           <!-- ── TARGETS ── -->
-          <section id="targets" class="section">
+          <section id="targets" class="section <%= defaultSection === 'targets' ? 'active' : '' %>">
             <div class="section-header">
               <h3>🎯 Target Finder</h3>
               <button class="btn btn-primary btn-small" onclick="fetchTargets()">↻ Load Targets</button>
@@ -679,7 +557,7 @@
           </section>
 
           <!-- ── FACTION ── -->
-          <section id="faction" class="section">
+          <section id="faction" class="section <%= defaultSection === 'faction' ? 'active' : '' %>">
             <div class="section-header">
               <h3>Faction Stats</h3>
               <button class="btn btn-primary btn-small" onclick="fetchFaction()">↻ Refresh</button>
@@ -695,7 +573,7 @@
           </section>
 
           <!-- ── TRAVEL ── -->
-          <section id="travel" class="section">
+          <section id="travel" class="section <%= defaultSection === 'travel' ? 'active' : '' %>">
             <div class="section-header">
               <h3>Travel Status</h3>
               <button class="btn btn-primary btn-small" onclick="fetchTravel()">↻ Refresh</button>
@@ -849,7 +727,7 @@
           </section>
 
           <!-- ── TRAINING ── -->
-          <section id="training" class="section">
+          <section id="training" class="section <%= defaultSection === 'training' ? 'active' : '' %>">
             <div class="section-header">
               <h3>Training Resources</h3>
               <button class="btn btn-small btn-outline" onclick="openHelp('training')">❓ Help</button>
@@ -884,7 +762,7 @@
           </section>
 
           <!-- ── BANK RATES ── -->
-          <section id="bank-rates" class="section">
+          <section id="bank-rates" class="section <%= defaultSection === 'bank-rates' ? 'active' : '' %>">
             <div class="section-header">
               <h3>🏦 Bank Rates</h3>
               <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
@@ -918,7 +796,7 @@
           </section>
 
           <!-- War Section -->
-          <section id="war" class="section">
+          <section id="war" class="section <%= defaultSection === 'war' ? 'active' : '' %>">
             <div class="section-header">
               <h3>War Panel</h3>
               <button class="btn btn-small btn-outline" onclick="openHelp('war')">❓ Help</button>
@@ -1057,7 +935,7 @@
             </section>
 
           <!-- ── STOCKS ── -->
-          <section id="stocks" class="section">
+          <section id="stocks" class="section <%= defaultSection === 'stocks' ? 'active' : '' %>">
             <div class="section-header">
               <h3>📈 Torn Stock Exchange</h3>
               <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
@@ -1129,7 +1007,7 @@
           </section>
 
           <!-- ── ORGANIZED CRIME ── -->
-          <section id="oc" class="section">
+          <section id="oc" class="section <%= defaultSection === 'oc' ? 'active' : '' %>">
             <div class="section-header">
               <h3>🗝️ Organized Crime Tracking</h3>
               <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
@@ -1189,7 +1067,7 @@
           </section>
 
           <!-- ── SCRIPTS ── -->
-          <section id="scripts" class="section">
+          <section id="scripts" class="section <%= defaultSection === 'scripts' ? 'active' : '' %>">
             <div class="section-header">
               <h3>📜 Helpful Scripts to Install</h3>
               <button class="btn btn-small btn-outline" onclick="openHelp('scripts')">❓ Help</button>
@@ -1330,7 +1208,7 @@
 
 
           <!-- 🏆 COMPETITION -->
-          <section id="competition" class="section">
+          <section id="competition" class="section <%= defaultSection === 'competition' ? 'active' : '' %>">
             <div class="section-header">
               <h3>🏆 Faction Competition</h3>
               <div style="display:flex;gap:0.75rem;align-items:center;">
@@ -1464,7 +1342,7 @@
           </section>
 
           <!-- ── COMPANIES ── -->
-          <section id="companies" class="section">
+          <section id="companies" class="section <%= defaultSection === 'companies' ? 'active' : '' %>">
             <div class="section-header">
               <h3>🏢 Company Management</h3>
               <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
@@ -1521,203 +1399,6 @@
                   </div>
                 </div>
           </section>
-
-          <!-- ── ADMIN ── -->
-          <% if (isOwner || isLeadership) { %>
-            <section id="admin" class="section">
-              <div class="section-header">
-                <h3>Admin Panel</h3>
-                <button class="btn btn-small btn-outline" onclick="openHelp('admin')">❓ Help</button>
-              </div>
-
-              <!-- Admin Tab Navigation -->
-              <div class="admin-tabs">
-                <button class="admin-tab active" data-tab="member-overview"
-                  onclick="showAdminTab('member-overview', this)">👥 Member Overview</button>
-                <button class="admin-tab" data-tab="member-equipment" onclick="showAdminTab('member-equipment', this)">⚔️
-                  Member Equipment</button>
-                <button class="admin-tab" data-tab="faction-loans" onclick="showAdminTab('faction-loans', this)">📋
-                  Faction Loans</button>
-                <button class="admin-tab" data-tab="weapon-armor" onclick="showAdminTab('weapon-armor', this)">⚔️
-                  Weapon & Armor</button>
-                <button class="admin-tab" data-tab="medical-inventory"
-                  onclick="showAdminTab('medical-inventory', this)">💊 Medical Inventory</button>
-                <button class="admin-tab" data-tab="drug-inventory" onclick="showAdminTab('drug-inventory', this)">💉
-                  Drug Inventory</button>
-                <button class="admin-tab" data-tab="utilities-inventory" onclick="showAdminTab('utilities-inventory', this)">🧰
-                  Utilities</button>
-                <button class="admin-tab" data-tab="weekly-snapshot" onclick="showAdminTab('weekly-snapshot', this)">📊
-                  Weekly Snapshot</button>
-              </div>
-
-              <!-- Tab Content: Member Overview -->
-              <div id="tab-member-overview" class="admin-tab-content active">
-                <div class="section-header" style="margin-top:0;">
-                  <h3>Member Overview</h3>
-                  <div style="display:flex;gap:0.75rem;">
-                    <button class="btn btn-primary btn-small" onclick="fetchMemberOverview()">↻ Refresh</button>
-                    <button class="btn btn-small btn-outline" onclick="exportOverviewCSV()">⬇️ Export CSV</button>
-                  </div>
-                </div>
-                <p class="muted" style="margin-bottom:1rem;font-size:0.85rem;">
-                  Enriched data shown for members with a saved API key. Click any column header to sort.
-                </p>
-                <div id="admin-overview-data">
-                  <div class="empty-state">
-                    <span class="empty-icon">🛡️</span>
-                    <p>Click Refresh to load member overview.</p>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Tab Content: Faction Loans -->
-              <div id="tab-faction-loans" class="admin-tab-content">
-                <div class="section-header" style="margin-top:0;">
-                  <h3>Faction Loans</h3>
-                  <button class="btn btn-primary btn-small" onclick="fetchFactionLoans()">↻ Refresh</button>
-                </div>
-                <p class="muted" style="margin-bottom:1rem;font-size:0.85rem;">
-                  Shows which members have faction armor and weapons loaned out.
-                </p>
-                <div id="admin-loans-data">
-                  <div class="empty-state">
-                    <span class="empty-icon">🛡️</span>
-                    <p>Click Refresh to load faction loans data.</p>
-                  </div>
-                </div>
-              </div>
-              <!-- Tab Content: Member Equipment -->
-              <div id="tab-member-equipment" class="admin-tab-content">
-                <div class="section-header" style="margin-top:0;">
-                  <h3>Member Equipment</h3>
-                  <div style="display:flex;gap:0.75rem;">
-                    <button class="btn btn-primary btn-small" onclick="fetchMemberEquipment()">↻ Refresh</button>
-                    <button class="btn btn-small btn-outline" onclick="sweepMemberEquipmentNow()">🔄 Run Sweep Now</button>
-                    <button class="btn btn-small btn-outline" onclick="exportMemberEquipmentCSV()">⬇️ Export CSV</button>
-                  </div>
-                </div>
-                <p class="muted" style="margin-bottom:1rem;font-size:0.85rem;">
-                  What each member has equipped, with upgrade suggestions. Equipment is collected once a day
-                  (03:00 UTC) using each member's saved Torn API key and is visible to leadership only.
-                  Gear marked <strong>faction-loaned</strong> is already owned by us — no need to buy it.
-                </p>
-                <div id="admin-member-equipment-data">
-                  <div class="empty-state">
-                    <span class="empty-icon">⚔️</span>
-                    <p>Click Refresh to load member equipment data.</p>
-                  </div>
-                </div>
-              </div>
-
-
-
-              <!-- Tab Content: Weapon & Armor Inventory -->
-              <div id="tab-weapon-armor" class="admin-tab-content">
-                <div class="section-header" style="margin-top:0;">
-                  <h3>Weapon & Armor Inventory</h3>
-                  <button class="btn btn-primary btn-small" onclick="fetchWeaponArmorInventory()">↻ Refresh</button>
-                </div>
-                <p class="muted" style="margin-bottom:1rem;font-size:0.85rem;">
-                  Complete inventory of faction weapons and armor available in the armory.
-                </p>
-                <div id="admin-weapon-armor-data">
-                  <div class="empty-state">
-                    <span class="empty-icon">⚔️</span>
-                    <p>Click Refresh to load weapon and armor inventory.</p>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Tab Content: Medical Inventory -->
-              <div id="tab-medical-inventory" class="admin-tab-content">
-                <div class="section-header" style="margin-top:0;">
-                  <h3>Medical Inventory</h3>
-                  <button class="btn btn-primary btn-small" onclick="fetchMedicalInventory()">↻ Refresh</button>
-                </div>
-                <p class="muted" style="margin-bottom:1rem;font-size:0.85rem;">
-                  Medical supplies available in the faction armory (rope, first aid kits, etc.).
-                </p>
-                <div id="admin-medical-inventory-data">
-                  <div class="empty-state">
-                    <span class="empty-icon">💊</span>
-                    <p>Click Refresh to load medical inventory.</p>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Tab Content: Drug Inventory -->
-              <div id="tab-drug-inventory" class="admin-tab-content">
-                <div class="section-header" style="margin-top:0;">
-                  <h3>Drug Inventory</h3>
-                  <button class="btn btn-primary btn-small" onclick="fetchDrugInventory()">↻ Refresh</button>
-                </div>
-                <p class="muted" style="margin-bottom:1rem;font-size:0.85rem;">
-                  Drugs available in the faction armory (Xans, Vicodin, etc.).
-                </p>
-                <div id="admin-drug-inventory-data">
-                  <div class="empty-state">
-                    <span class="empty-icon">💉</span>
-                    <p>Click Refresh to load drug inventory.</p>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Tab Content: Utilities Inventory -->
-              <div id="tab-utilities-inventory" class="admin-tab-content">
-                <div class="section-header" style="margin-top:0;">
-                  <h3>Utilities Inventory</h3>
-                  <button class="btn btn-primary btn-small" onclick="fetchUtilitiesInventory()">↻ Refresh</button>
-                </div>
-                <p class="muted" style="margin-bottom:1rem;font-size:0.85rem;">
-                  Utilities armory (OC &amp; crime items). Loaned items are tied to each member's organized crime — tools
-                  should be returned when the crime completes, while materials are consumed.
-                </p>
-                <div id="admin-utilities-inventory-data">
-                  <div class="empty-state">
-                    <span class="empty-icon">🧰</span>
-                    <p>Click Refresh to load the Utilities inventory.</p>
-                  </div>
-                </div>
-              </div>
-
-              <!--Weekly Stats-->
-              <% if (isOwner) { %>
-                <div id="tab-weekly-snapshot" class="admin-tab-content">
-                  <div class="section-header" style="margin-top:0;">
-                    <h3>Weekly Snapshot</h3>
-                    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-                      <button class="btn btn-primary btn-small" onclick="takeWeeklySnapshot()">📸 Take
-                        Snapshot</button>
-                      <button class="btn btn-small" style="background:#2a2828;border:1px solid #555;color:#c0bcbc;"
-                        onclick="takeSnapshotTestRun()">🧪 Test Run</button>
-                      <a href="/api/admin/snapshot/latest/csv" class="btn btn-success">📥 Export Status Report</a>
-                    </div>
-                  </div>
-                  <p class="muted" style="margin-bottom:1rem;">Take a snapshot of all faction members' total stats. This
-                    function
-                    is done automatically each Sunday at 12:00pm (noon) TCT.
-                    <br><span style="font-size:0.8rem;color:#666;">Use <strong style="color:#888;">Test Run</strong>
-                      to validate output without affecting real weekly snapshots — saves with a unique test ID and
-                      shows a CSV preview.</span>
-                    <br><span style="font-size:0.8rem;color:#666;">Use <strong style="color:#888;">
-                        Export Status Report </strong> to export the latest status report that would have been
-                      emailed.</span>
-                  </p>
-                  <div id="snapshot-status"></div>
-                  <div id="snapshot-test-status" style="margin-top:1rem;"></div>
-                  <div id="snapshot-test-csv" style="display:none;margin-top:1rem;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;">
-                      <span style="font-size:0.85rem;color:#888;">📄 CSV Preview (first 10 rows)</span>
-                      <button class="btn btn-small btn-outline" onclick="downloadTestCsv()">⬇️ Download Full
-                        CSV</button>
-                    </div>
-                    <pre id="snapshot-test-csv-content"
-                      style="background:#1a1919;border:1px solid #333;border-radius:6px;padding:0.75rem;font-size:0.75rem;color:#c0bcbc;overflow-x:auto;max-height:200px;overflow-y:auto;white-space:pre;"></pre>
-                  </div>
-                </div>
-                <% } %>
-            </section>
-            <% } %>
 
         </main>
       </div>

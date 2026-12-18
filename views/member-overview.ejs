@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Member Overview - SSG Server</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/dashboard.css">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Montserrat:wght@400;600;700&display=swap"
+    rel="stylesheet">
+</head>
+
+<body>
+  <%- include('partials/top-nav'); %>
+
+    <!-- ── PERSISTENT IMPERSONATION BANNER ── -->
+    <% if (isImpersonating) { %>
+      <div class="impersonation-banner">
+        <span>🔍 You are currently viewing as <strong>
+            <%= impersonatedRole %>
+          </strong> role</span>
+        <button class="btn btn-small btn-outline" onclick="clearRoleView()"
+          style="border-color:#f0c040;color:#f0c040;">✕ Return to My View</button>
+      </div>
+      <% } %>
+
+        <div class="container">
+          <div class="dashboard">
+            <a href="/dashboard/admin" class="btn btn-small btn-outline">← Back to Admin Panel</a>
+            <div class="dashboard-layout">
+
+              <header class="section-header-page">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
+                  <div>
+                    <h1>👥 Member Overview</h1>
+                    <p class="muted">Enriched data shown for members with a saved API key. Click any column header to
+                      sort.</p>
+                    <p class="muted" style="font-size:0.75rem;color:#444;margin-top:0.5rem;padding:0 0.5rem;">
+                      ★ = Donator &nbsp;|&nbsp; <span style="color:#ff4444;">Red last action</span> = offline 23+ hours
+                      &nbsp;|&nbsp;
+                      Stats: <span style="color:#e74c3c;">STR</span> <span style="color:#3498db;">DEF</span> <span
+                        style="color:#2ecc71;">SPD</span> <span style="color:#f39c12;">DEX</span>
+                    </p>
+                  </div>
+                  <div style="display:flex;gap:0.75rem;">
+                    <button class="btn btn-primary btn-small" onclick="fetchMemberOverview()">↻ Refresh</button>
+                    <button class="btn btn-small btn-outline" onclick="exportOverviewCSV()">⬇️ Export CSV</button>
+                  </div>
+                </div>
+              </header>
+
+              <div id="admin-overview-data">
+                <div class="empty-state">
+                  <span class="empty-icon">🛡️</span>
+                  <p>Click Refresh to load member overview.</p>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        <script>
+          const IS_LEADERSHIP = <%= (isOwner || isLeadership) ? 'true' : 'false' %>;
+          const IS_OWNER = <%= isOwner ? 'true' : 'false' %>;
+        </script>
+        <script src="/js/dashboard.js"></script>
+        <script>
+          document.addEventListener('DOMContentLoaded', () => {
+            fetchMemberOverview();
+          });
+        </script>
+</body>
+
+</html>

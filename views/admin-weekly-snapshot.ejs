@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Weekly Snapshot - SSG Server</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/dashboard.css">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Montserrat:wght@400;600;700&display=swap"
+    rel="stylesheet">
+</head>
+
+<body>
+  <%- include('partials/top-nav'); %>
+
+  <!-- ── PERSISTENT IMPERSONATION BANNER ── -->
+  <% if (isImpersonating) { %>
+  <div class="impersonation-banner">
+    <span>🔍 You are currently viewing as <strong><%= impersonatedRole %></strong> role</span>
+    <button class="btn btn-small btn-outline" onclick="clearRoleView()" style="border-color:#f0c040;color:#f0c040;">✕ Return to My View</button>
+  </div>
+  <% } %>
+
+  <div class="container">
+    <div class="dashboard">
+      <a href="/dashboard/admin" class="btn btn-small btn-outline">← Back to Admin Panel</a>
+      <div class="dashboard-layout">
+
+        <header class="section-header-page">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
+            <div>
+              <h1>📊 Weekly Snapshot</h1>
+              <p class="muted">Take a snapshot of all faction members' total stats.</p>
+            </div>
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+              <button class="btn btn-primary btn-small" onclick="takeWeeklySnapshot()">📸 Take Snapshot</button>
+              <button class="btn btn-small" style="background:#2a2828;border:1px solid #555;color:#c0bcbc;"
+                onclick="takeSnapshotTestRun()">🧪 Test Run</button>
+              <a href="/api/admin/snapshot/latest/csv" class="btn btn-success">📥 Export Status Report</a>
+            </div>
+          </div>
+        </header>
+
+        <p class="muted" style="margin-bottom:1rem;">Take a snapshot of all faction members' total stats. This function
+          is done automatically each Sunday at 12:00pm (noon) TCT.
+          <br><span style="font-size:0.8rem;color:#666;">Use <strong style="color:#888;">Test Run</strong> to validate
+            output without affecting real weekly snapshots — saves with a unique test ID and shows a CSV preview.</span>
+          <br><span style="font-size:0.8rem;color:#666;">Use <strong style="color:#888;">Export Status Report</strong> to
+            export the latest status report that would have been emailed.</span>
+        </p>
+
+        <div id="snapshot-status"></div>
+        <div id="snapshot-test-status" style="margin-top:1rem;"></div>
+        <div id="snapshot-test-csv" style="display:none;margin-top:1rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;">
+            <span style="font-size:0.85rem;color:#888;">📄 CSV Preview (first 10 rows)</span>
+            <button class="btn btn-small btn-outline" onclick="downloadTestCsv()">⬇️ Download Full CSV</button>
+          </div>
+          <pre id="snapshot-test-csv-content"
+            style="background:#1a1919;border:1px solid #333;border-radius:6px;padding:0.75rem;font-size:0.75rem;color:#c0bcbc;overflow-x:auto;max-height:200px;overflow-y:auto;white-space:pre;"></pre>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const IS_LEADERSHIP = <%= (isOwner || isLeadership) ? 'true' : 'false' %>;
+    const IS_OWNER = <%= isOwner ? 'true' : 'false' %>;
+  </script>
+  <script src="/js/dashboard.js"></script>
+</body>
+
+</html>

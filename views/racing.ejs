@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Racing Stats - SSG Server</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/dashboard.css">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Montserrat:wght@400;600;700&display=swap"
+    rel="stylesheet">
+</head>
+
+<body>
+  <%- include('partials/top-nav'); %>
+
+  <!-- ── PERSISTENT IMPERSONATION BANNER ── -->
+  <% if (isImpersonating) { %>
+  <div class="impersonation-banner">
+    <span>🔍 You are currently viewing as <strong><%= impersonatedRole %></strong> role</span>
+    <button class="btn btn-small btn-outline" onclick="clearRoleView()" style="border-color:#f0c040;color:#f0c040;">✕ Return to My View</button>
+  </div>
+  <% } %>
+
+  <div class="container">
+    <div class="dashboard">
+      <div class="dashboard-layout">
+
+        <header class="section-header-page">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
+            <div>
+              <h1>🏎️ Racing Stats</h1>
+              <p class="muted">Your Torn street racing results, win rate, and track breakdown.</p>
+            </div>
+          </div>
+        </header>
+
+        <div class="card" style="margin-bottom:1rem;">
+          <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
+            <label style="font-size:0.75rem;color:#888;">Last</label>
+            <input id="racing-limit" type="number" value="100" min="1" max="1000"
+              style="width:60px;background:#1a1919;border:1px solid #333;color:#c0bcbc;border-radius:4px;padding:2px 6px;font-size:0.8rem;">
+            <label style="font-size:0.75rem;color:#888;">races</label>
+            <button class="btn btn-primary btn-small" onclick="fetchRacingStats()">↻ Refresh</button>
+          </div>
+        </div>
+
+        <div id="racing-stats-data">
+          <div class="channel-loading">LOADING RACING STATS...</div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const IS_LEADERSHIP = <%= (isOwner || isLeadership) ? 'true' : 'false' %>;
+    const IS_OWNER = <%= isOwner ? 'true' : 'false' %>;
+    const IS_EMPLOYEE = <%= isEmployee ? 'true' : 'false' %>;
+    const IS_UTILITY_LOANING = <%= isUtilityLoaning ? 'true' : 'false' %>;
+  </script>
+  <script src="/js/dashboard.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      fetchRacingStats();
+    });
+  </script>
+</body>
+
+</html>

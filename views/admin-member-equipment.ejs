@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Member Equipment - SSG Server</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/dashboard.css">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Montserrat:wght@400;600;700&display=swap"
+    rel="stylesheet">
+</head>
+
+<body>
+  <%- include('partials/top-nav'); %>
+
+  <!-- ── PERSISTENT IMPERSONATION BANNER ── -->
+  <% if (isImpersonating) { %>
+  <div class="impersonation-banner">
+    <span>🔍 You are currently viewing as <strong><%= impersonatedRole %></strong> role</span>
+    <button class="btn btn-small btn-outline" onclick="clearRoleView()" style="border-color:#f0c040;color:#f0c040;">✕ Return to My View</button>
+  </div>
+  <% } %>
+
+  <div class="container">
+    <div class="dashboard">
+      <a href="/dashboard/admin" class="btn btn-small btn-outline">← Back to Admin Panel</a>
+      <div class="dashboard-layout">
+
+        <header class="section-header-page">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
+            <div>
+              <h1>⚔️ Member Equipment</h1>
+              <p class="muted">What each member has equipped, with upgrade suggestions.</p>
+            </div>
+            <div style="display:flex;gap:0.75rem;">
+              <button class="btn btn-primary btn-small" onclick="fetchMemberEquipment()">↻ Refresh</button>
+              <button class="btn btn-small btn-outline" onclick="sweepMemberEquipmentNow()">🔄 Run Sweep Now</button>
+              <button class="btn btn-small btn-outline" onclick="exportMemberEquipmentCSV()">⬇️ Export CSV</button>
+            </div>
+          </div>
+        </header>
+
+        <p class="muted" style="margin-bottom:1rem;font-size:0.85rem;">
+          Equipment is collected once a day (03:00 UTC) using each member's saved Torn API key and is visible to
+          leadership only. Gear marked <strong>faction-loaned</strong> is already owned by us — no need to buy it.
+        </p>
+
+        <div id="admin-member-equipment-data">
+          <div class="empty-state">
+            <span class="empty-icon">⚔️</span>
+            <p>Click Refresh to load member equipment data.</p>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const IS_LEADERSHIP = <%= (isOwner || isLeadership) ? 'true' : 'false' %>;
+    const IS_OWNER = <%= isOwner ? 'true' : 'false' %>;
+  </script>
+  <script src="/js/dashboard.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      fetchMemberEquipment();
+    });
+  </script>
+</body>
+
+</html>

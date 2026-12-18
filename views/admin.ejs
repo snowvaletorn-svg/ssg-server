@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Panel - SSG Server</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/dashboard.css">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Montserrat:wght@400;600;700&display=swap"
+    rel="stylesheet">
+</head>
+
+<body>
+  <%- include('partials/top-nav'); %>
+
+  <!-- ── PERSISTENT IMPERSONATION BANNER ── -->
+  <% if (isImpersonating) { %>
+  <div class="impersonation-banner">
+    <span>🔍 You are currently viewing as <strong><%= impersonatedRole %></strong> role</span>
+    <button class="btn btn-small btn-outline" onclick="clearRoleView()" style="border-color:#f0c040;color:#f0c040;">✕ Return to My View</button>
+  </div>
+  <% } %>
+
+  <div class="container">
+    <div class="dashboard">
+      <div class="dashboard-layout">
+
+        <header class="section-header-page">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
+            <div>
+              <h1>🛡️ Admin Panel</h1>
+              <p class="muted">Faction administration tools for leadership and owners.</p>
+            </div>
+          </div>
+        </header>
+
+        <!-- Admin Dashboard (button grid instead of scroll tabs) -->
+        <div class="admin-dashboard">
+          <a href="/dashboard/admin/member-overview" class="admin-dashboard-btn">
+            <span class="admin-dashboard-icon">👥</span>
+            <span class="admin-dashboard-label">Member Overview</span>
+          </a>
+          <a href="/dashboard/admin/member-equipment" class="admin-dashboard-btn">
+            <span class="admin-dashboard-icon">⚔️</span>
+            <span class="admin-dashboard-label">Member Equipment</span>
+          </a>
+          <a href="/dashboard/admin/faction-loans" class="admin-dashboard-btn">
+            <span class="admin-dashboard-icon">📋</span>
+            <span class="admin-dashboard-label">Faction Loans</span>
+          </a>
+          <a href="/dashboard/admin/weapon-armor" class="admin-dashboard-btn">
+            <span class="admin-dashboard-icon">⚔️</span>
+            <span class="admin-dashboard-label">Weapon &amp; Armor</span>
+          </a>
+          <a href="/dashboard/admin/medical-inventory" class="admin-dashboard-btn">
+            <span class="admin-dashboard-icon">💊</span>
+            <span class="admin-dashboard-label">Medical Inventory</span>
+          </a>
+          <a href="/dashboard/admin/drug-inventory" class="admin-dashboard-btn">
+            <span class="admin-dashboard-icon">💉</span>
+            <span class="admin-dashboard-label">Drug Inventory</span>
+          </a>
+          <a href="/dashboard/admin/utilities-inventory" class="admin-dashboard-btn">
+            <span class="admin-dashboard-icon">🧰</span>
+            <span class="admin-dashboard-label">Utilities</span>
+          </a>
+          <% if (isOwner) { %>
+          <a href="/dashboard/admin/weekly-snapshot" class="admin-dashboard-btn">
+            <span class="admin-dashboard-icon">📊</span>
+            <span class="admin-dashboard-label">Weekly Snapshot</span>
+          </a>
+          <% } %>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const IS_LEADERSHIP = <%= (isOwner || isLeadership) ? 'true' : 'false' %>;
+    const IS_OWNER = <%= isOwner ? 'true' : 'false' %>;
+  </script>
+  <script src="/js/dashboard.js"></script>
+</body>
+
+</html>

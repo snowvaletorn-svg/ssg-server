@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Crime Record - SSG Server</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/dashboard.css">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Montserrat:wght@400;600;700&display=swap"
+    rel="stylesheet">
+</head>
+
+<body>
+  <%- include('partials/top-nav'); %>
+
+  <!-- ── PERSISTENT IMPERSONATION BANNER ── -->
+  <% if (isImpersonating) { %>
+  <div class="impersonation-banner">
+    <span>🔍 You are currently viewing as <strong><%= impersonatedRole %></strong> role</span>
+    <button class="btn btn-small btn-outline" onclick="clearRoleView()" style="border-color:#f0c040;color:#f0c040;">✕ Return to My View</button>
+  </div>
+  <% } %>
+
+  <div class="container">
+    <div class="dashboard">
+      <div class="dashboard-layout">
+
+        <header class="section-header-page">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
+            <div>
+              <h1>🔪 Crime Record</h1>
+              <p class="muted">Your Torn crime history, offense categories, and crime skills.</p>
+            </div>
+          </div>
+        </header>
+
+        <div class="card" style="margin-bottom:1rem;">
+          <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-small" onclick="fetchCrimeExp()">↻ Refresh</button>
+          </div>
+        </div>
+
+        <div id="crime-exp-data">
+          <div class="channel-loading">LOADING CRIME RECORD...</div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const IS_LEADERSHIP = <%= (isOwner || isLeadership) ? 'true' : 'false' %>;
+    const IS_OWNER = <%= isOwner ? 'true' : 'false' %>;
+    const IS_EMPLOYEE = <%= isEmployee ? 'true' : 'false' %>;
+    const IS_UTILITY_LOANING = <%= isUtilityLoaning ? 'true' : 'false' %>;
+  </script>
+  <script src="/js/dashboard.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      fetchCrimeExp();
+    });
+  </script>
+</body>
+
+</html>

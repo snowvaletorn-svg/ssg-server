@@ -1,0 +1,145 @@
+<!-- ── TOP NAVIGATION MENUBAR ── -->
+<nav class="top-nav" role="navigation" aria-label="Main navigation">
+  <div class="top-nav-inner">
+    <!-- Brand / Home -->
+    <div class="top-nav-brand">
+      <a href="/dashboard" class="top-nav-logo">SSG <span class="logo-dot">•</span></a>
+      <a href="/dashboard" class="top-nav-home">Dashboard</a>
+    </div>
+
+    <!-- Pinned Favorites -->
+    <div class="top-nav-pinned">
+      <% pinnedSections.forEach(function(sec) { %>
+        <button class="nav-pin-btn" data-section="<%- sec %>" title="<%- sec %>" onclick="navigateToSection('<%- sec %>')">
+          <span class="pin-icon"><%= sectionIcon(sec) %></span>
+        </button>
+      <% }); %>
+    </div>
+
+    <!-- Menu Dropdown -->
+    <div class="top-nav-menu">
+      <button class="menu-btn" id="menu-btn" aria-label="Menu" aria-expanded="false" aria-haspopup="true">
+        ☰
+      </button>
+      <div class="menu-dropdown" id="menu-dropdown" role="menu">
+        <div class="menu-group">
+          <div class="menu-group-title">Personal</div>
+          <% if (!isEmployee) { %>
+            <a href="/dashboard/my-day" class="menu-item" role="menuitem" onclick="closeMenu()"><span>🏠</span> My Day</a>
+            <a href="/dashboard/profile" class="menu-item" role="menuitem" onclick="closeMenu()"><span>👤</span> Profile</a>
+            <a href="/dashboard/torn" class="menu-item" role="menuitem" onclick="closeMenu()"><span>🎮</span> Personal Stats</a>
+            <a href="/dashboard/honors" class="menu-item" role="menuitem" onclick="closeMenu()"><span>🏅</span> Honors & Awards</a>
+            <a href="/dashboard/crime-record" class="menu-item" role="menuitem" onclick="closeMenu()"><span>🔪</span> Crime Record</a>
+            <a href="/dashboard/racing" class="menu-item" role="menuitem" onclick="closeMenu()"><span>🏎️</span> Racing Stats</a>
+            <a href="/dashboard/gym-gains" class="menu-item" role="menuitem" onclick="closeMenu()"><span>💪</span> Gym Gains</a>
+          <% } %>
+        </div>
+        <div class="menu-group">
+          <div class="menu-group-title">Faction</div>
+          <% if (!isEmployee) { %>
+            <a href="/dashboard/faction" class="menu-item" role="menuitem" onclick="closeMenu()"><span>⚔️</span> Faction</a>
+            <a href="/dashboard/war" class="menu-item" role="menuitem" onclick="closeMenu()"><span>🪖</span> War</a>
+            <a href="/dashboard/oc" class="menu-item" role="menuitem" onclick="closeMenu()"><span>🗝️</span> OC Tracking</a>
+          <% } %>
+        </div>
+        <div class="menu-group">
+          <div class="menu-group-title">Tools</div>
+          <a href="/dashboard/targets" class="menu-item" role="menuitem" onclick="closeMenu()"><span>🎯</span> Targets</a>
+          <a href="/dashboard/travel" class="menu-item" role="menuitem" onclick="closeMenu()"><span>✈️</span> Travel</a>
+          <a href="/dashboard/bank-rates" class="menu-item" role="menuitem" onclick="closeMenu()"><span>🏦</span> Bank Rates</a>
+          <a href="/dashboard/stocks" class="menu-item" role="menuitem" onclick="closeMenu()"><span>📈</span> Stocks</a>
+          <a href="/dashboard/competition" class="menu-item" role="menuitem" onclick="closeMenu()"><span>🏆</span> Competition</a>
+        </div>
+        <% if (!isEmployee) { %>
+        <div class="menu-group">
+          <div class="menu-group-title">Utilities</div>
+          <a href="/dashboard/scripts" class="menu-item" role="menuitem" onclick="closeMenu()"><span>📜</span> Scripts</a>
+          <% if (isCompaniesAccess) { %>
+            <a href="/dashboard/companies" class="menu-item" role="menuitem" onclick="closeMenu()"><span>🏢</span> Companies</a>
+          <% } %>
+        </div>
+        <% } %>
+        <% if (isOwner || isLeadership) { %>
+        <div class="menu-group">
+          <div class="menu-group-title">Admin</div>
+          <a href="/dashboard/admin" class="menu-item" role="menuitem" onclick="closeMenu()"><span>🛡️</span> Admin Panel</a>
+        </div>
+        <% } %>
+        <div class="menu-divider"></div>
+        <a href="/logout" class="menu-item menu-item-danger" role="menuitem" onclick="closeMenu()"><span>🚪</span> Logout</a>
+      </div>
+    </div>
+
+    <!-- User / Actions (right side) -->
+    <div class="top-nav-actions">
+      <button class="btn btn-outline btn-small" onclick="openHelp('profile')" style="font-size:0.78rem;padding:0.35rem 0.75rem;">❓ Help</button>
+      <a href="/logout" class="btn btn-danger btn-small" style="font-size:0.78rem;padding:0.35rem 0.75rem;">Logout</a>
+    </div>
+  </div>
+</nav>
+
+<script>
+  // Section icon mapping for pinned buttons
+  function sectionIcon(sec) {
+    const icons = {
+      'my-day': '🏠',
+      'profile': '👤',
+      'torn': '🎮',
+      'honors': '🏅',
+      'crime-record': '🔪',
+      'racing': '🏎️',
+      'gym-gains': '💪',
+      'targets': '🎯',
+      'faction': '⚔️',
+      'war': '🪖',
+      'oc': '🗝️',
+      'travel': '✈️',
+      'training': '📚',
+      'bank-rates': '🏦',
+      'stocks': '📈',
+      'competition': '🏆',
+      'scripts': '📜',
+      'companies': '🏢',
+      'admin': '🛡️'
+    };
+    return icons[sec] || '📄';
+  }
+
+  function navigateToSection(section) {
+    window.location.href = '/dashboard/' + section;
+  }
+
+  // Menu toggle
+  const menuBtn = document.getElementById('menu-btn');
+  const menuDropdown = document.getElementById('menu-dropdown');
+
+  if (menuBtn && menuDropdown) {
+    menuBtn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      const expanded = menuBtn.getAttribute('aria-expanded') === 'true';
+      menuBtn.setAttribute('aria-expanded', !expanded);
+      menuDropdown.classList.toggle('open');
+    });
+
+    // Close on click outside
+    document.addEventListener('click', function(e) {
+      if (!menuBtn.contains(e.target) && !menuDropdown.contains(e.target)) {
+        menuBtn.setAttribute('aria-expanded', 'false');
+        menuDropdown.classList.remove('open');
+      }
+    });
+
+    // Close on Escape
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') {
+        menuBtn.setAttribute('aria-expanded', 'false');
+        menuDropdown.classList.remove('open');
+      }
+    });
+  }
+
+  function closeMenu() {
+    if (menuBtn) menuBtn.setAttribute('aria-expanded', 'false');
+    if (menuDropdown) menuDropdown.classList.remove('open');
+  }
+</script>

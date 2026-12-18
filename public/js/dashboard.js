@@ -197,12 +197,13 @@ function closeStockDetail(event) {
 // ── Section Navigation ────────────────────────────────────────────────────────
 function showSection(sectionId, el) {
   document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
-  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
-  document.getElementById(sectionId).classList.add('active');
-  if (el) el.classList.add('active');
+  document.getElementById(sectionId)?.classList.add('active');
 
   // Update the URL hash so the section is linkable/shareable
   window.location.hash = sectionId;
+
+  // Re-render pin toggle button for the newly active section
+  renderPinnedButtons();
 
   if (sectionId === 'my-day') { fetchMyDay(); }
   if (sectionId === 'torn') { fetchTornUser(); fetchStatGoals(); }
@@ -214,6 +215,74 @@ function showSection(sectionId, el) {
   if (sectionId === 'targets') { checkFFScouterKeyStatus(); checkTornStatsKeyStatus(); fetchTargets(); }
   if (sectionId === 'stocks') { fetchStocks(); }
   if (sectionId === 'competition') { loadCompetitionMeta(); }
+  if (sectionId === 'companies') { fetchCompanies(); }
+}
+
+// Navigate to a section via full page load (used by pinned buttons)
+function navigateToSection(section) {
+  window.location.href = '/dashboard/' + section;
+}
+
+// ── Favorites (Pinned Sections) ───────────────────────────────────────────────
+let userPinnedSections = [];
+
+async function fetchFavorites() {
+  try {
+    const res = await fetch('/api/user/favorites');
+    if (!res.ok) return;
+    const data = await res.json();
+    userPinnedSections = data.pinnedSections || [];
+    renderPinnedButtons();
+  } catch (err) {
+    console.error('Failed to load favorites:', err.message);
+  }
+}
+
+async function togglePin(sectionId, btnEl) {
+  const isPinned = userPinnedSections.includes(sectionId);
+  try {
+    if (isPinned) {
+      const res = await fetch(`/api/user/favorites/${sectionId}`, { method: 'DELETE' });
+      if (!res.ok) return;
+      userPinnedSections = userPinnedSections.filter(id => id !== sectionId);
+    } else {
+      const res = await fetch(`/api/user/favorites/${sectionId}`, { method: 'POST' });
+      if (!res.ok) return;
+      userPinnedSections.push(sectionId);
+    }
+    renderPinnedButtons();
+  } catch (err) {
+    console.error('Failed to toggle pin:', err.message);
+  }
+}
+
+function renderPinnedButtons() {
+  // Render pin toggle buttons on each section page header
+  document.querySelectorAll('.section.active .section-header').forEach(header => {
+    // Remove existing pin button
+    const existing = header.querySelector('.pin-toggle-btn');
+    if (existing) existing.remove();
+
+    const sectionId = header.closest('.section')?.id;
+    if (!sectionId) return;
+
+    const isPinned = userPinnedSections.includes(sectionId);
+    const pinBtn = document.createElement('button');
+    pinBtn.className = 'pin-toggle-btn';
+    pinBtn.title = isPinned ? 'Unpin from favorites' : 'Pin to favorites';
+    pinBtn.innerHTML = isPinned ? '📌' : '📌';
+    pinBtn.style.background = 'none';
+    pinBtn.style.border = 'none';
+    pinBtn.style.color = isPinned ? '#f0a500' : '#666';
+    pinBtn.style.cursor = 'pointer';
+    pinBtn.style.fontSize = '1.1rem';
+    pinBtn.style.padding = '0.25rem';
+    pinBtn.onclick = (e) => {
+      e.stopPropagation();
+      togglePin(sectionId, pinBtn);
+    };
+    header.appendChild(pinBtn);
+  });
 }
 
 // ── My Day Dashboard ──────────────────────────────────────────────────────────
@@ -305,7 +374,7 @@ function renderMyDay(d) {
         <div class="myday-card-body">
           <div class="myday-card-title">API Key Required</div>
           <div class="myday-card-value">Save your Torn API key in your Profile to see energy and nerve status.</div>
-          <div class="myday-card-action"><a href="#profile" onclick="showSection('profile', document.querySelector('.nav-item[href=\\'#profile\\']'))" class="btn btn-primary btn-small">Go to Profile</a></div>
+          <div class="myday-card-action"><a href="#profile" onclick="showSection('profile')" class="btn btn-primary btn-small">Go to Profile</a></div>
         </div>
       </div>
     `);
@@ -370,7 +439,7 @@ function renderMyDay(d) {
           <div class="myday-card-title">⚔️ Active War</div>
           <div class="myday-card-value">vs ${d.war.enemy}</div>
           <div class="myday-card-detail">Started: ${startDate}</div>
-          <div class="myday-card-action"><a href="#war" onclick="showSection('war', document.querySelector('.nav-item[href=\\'#war\\']'))" class="btn btn-primary btn-small">View War Panel</a></div>
+          <div class="myday-card-action"><a href="#war" onclick="showSection('war')" class="btn btn-primary btn-small">View War Panel</a></div>
         </div>
       </div>
     `);
@@ -384,7 +453,7 @@ function renderMyDay(d) {
         <div class="myday-card-body" style="flex:1 1 100%;">
           <div class="myday-card-title">Stat Goals</div>
           <div class="goal-list">${d.statGoals.map(g => goalRowHtml(g, false)).join('')}</div>
-          <div class="myday-card-hint"><a href="#torn" onclick="showSection('torn', document.querySelector('.nav-item[href=\\'#torn\\']'))" style="color:#4a90e2;">Edit goals →</a></div>
+          <div class="myday-card-hint"><a href="#torn" onclick="showSection('torn')" style="color:#4a90e2;">Edit goals →</a></div>
         </div>
       </div>
     `);
@@ -3977,14 +4046,6 @@ function renderMemberOverview() {
         aVal = a.job?.company_name?.toLowerCase() || 'zzz';
         bVal = b.job?.company_name?.toLowerCase() || 'zzz';
         break;
-      case 'energy':
-        aVal = a.energy?.current ?? -1;
-        bVal = b.energy?.current ?? -1;
-        break;
-      case 'medical':
-        aVal = a.cooldowns?.medical ?? -1;
-        bVal = b.cooldowns?.medical ?? -1;
-        break;
       case 'lastaction':
         aVal = a.tornLastAction?.timestamp ?? a.last_action?.timestamp ?? 0;
         bVal = b.tornLastAction?.timestamp ?? b.last_action?.timestamp ?? 0;
@@ -4008,72 +4069,42 @@ function renderMemberOverview() {
   });
 
   const arrow = col => overviewSortCol === col ? (overviewSortAsc ? ' ▲' : ' ▼') : '';
+  const isMobile = window.matchMedia('(max-width: 768px)').matches;
 
-  const rows = sorted.map((m, i) => {
+  // Build per-member display values (shared by table + cards). Cooldown columns
+  // (Energy & Cooldowns, Medical CD) are intentionally omitted here — that data
+  // lives on the War page and via the admin script.
+  const members = sorted.map((m, i) => {
     const property = m.property || '—';
 
-    // Job display - position on first line, company name wraps on second line
     const job = m.job
       ? `${escapeHtml(m.job.position)}<br><span style="color:#555;font-size:0.72rem;word-wrap:break-word;overflow-wrap:break-word;">${escapeHtml(m.job.company_name)}</span>`
-      : '—';
-
-    // Compact energy display
-    const energyDisplay = m.energy ? `${m.energy.current}/${m.energy.maximum}` : '—';
-    const isDonator = m.energy?.maximum >= 150;
-    const donatorBadge = m.energy
-      ? `<span style="font-size:0.65rem;color:${isDonator ? '#f0a500' : '#555'};margin-left:0.2rem;">${isDonator ? '★' : '○'}</span>`
-      : '';
-
-    const drugCD = m.cooldowns
-      ? (m.cooldowns.drug > 0
-        ? `<span title="Drug cooldown: ${formatCooldown(m.cooldowns.drug)}" style="cursor:help;color:#e74c3c;font-size:0.72rem;">💊${formatCooldown(m.cooldowns.drug)}</span>`
-        : `<span style="color:#2ecc71;font-size:0.72rem;">💊OK</span>`)
-      : '—';
-
-    const boosterCD = m.cooldowns
-      ? (m.cooldowns.booster > 0
-        ? `<span style="color:#e67e22;font-size:0.72rem;">⚡${formatCooldown(m.cooldowns.booster)}</span>`
-        : `<span style="color:#2ecc71;font-size:0.72rem;">⚡OK</span>`)
-      : '—';
-
-    const energyCell = m.energy || m.cooldowns ? `
-        <div style="font-size:0.8rem;">${energyDisplay}${donatorBadge}</div>
-        <div style="font-size:0.72rem;margin-top:0.15rem;">${drugCD} ${boosterCD}</div>
-      ` : '—';
-
-    const medicalCell = m.cooldowns
-      ? (m.cooldowns.medical > 0
-        ? `<span style="color:#e74c3c;font-size:0.75rem;">${formatCooldown(m.cooldowns.medical)}</span>`
-        : `<span style="color:#2ecc71;font-size:0.75rem;">OK</span>`)
       : '—';
 
     const lastActionTs = m.tornLastAction?.timestamp ?? m.last_action?.timestamp ?? null;
     const lastActionCell = lastActionTs ? formatLastAction(lastActionTs) : '—';
     const isStale = lastActionTs && (Date.now() / 1000 - lastActionTs) > 23 * 3600;
-    const lastActionStyle = isStale ? 'color:#ff4444;font-weight:600;font-size:0.75rem;' : 'color:#a0a0a0;font-size:0.75rem;';
+    const lastActionStyle = isStale ? 'color:#ff4444;font-weight:600;' : 'color:#a0a0a0;';
 
-    // Battle stats - more compact
     const hasStats = m.strength !== null && m.strength !== undefined;
     const statsCell = hasStats ? `
-        <div style="font-family:'Share Tech Mono',monospace;font-size:0.72rem;line-height:1.35;white-space:nowrap;">
-          <div><span style="color:#e74c3c;font-weight:600;">STR</span> ${formatNumFull(m.strength)}</div>
-          <div><span style="color:#3498db;font-weight:600;">DEF</span> ${formatNumFull(m.defense)}</div>
-          <div><span style="color:#2ecc71;font-weight:600;">SPD</span> ${formatNumFull(m.speed)}</div>
-          <div><span style="color:#f39c12;font-weight:600;">DEX</span> ${formatNumFull(m.dexterity)}</div>
-          <div style="border-top:1px solid #333;margin-top:1px;padding-top:1px;text-align:center;font-weight:600;color:#c0bcbc;">${formatNumFull(m.totalstats)}</div>
-        </div>` : '<span style="color:#555;font-size:0.7rem;">—</span>';
+      <div style="font-family:'Share Tech Mono',monospace;font-size:0.72rem;line-height:1.3;">
+        <div><span style="color:#e74c3c;font-weight:600;">STR</span> ${formatNumFull(m.strength)}</div>
+        <div><span style="color:#3498db;font-weight:600;">DEF</span> ${formatNumFull(m.defense)}</div>
+        <div><span style="color:#2ecc71;font-weight:600;">SPD</span> ${formatNumFull(m.speed)}</div>
+        <div><span style="color:#f39c12;font-weight:600;">DEX</span> ${formatNumFull(m.dexterity)}</div>
+        <div style="border-top:1px solid #333;margin-top:1px;padding-top:1px;text-align:center;font-weight:600;color:#c0bcbc;">${formatNumFull(m.totalstats)}</div>
+      </div>` : '<span style="color:#555;font-size:0.7rem;">—</span>';
 
-    // Work stats - same layout as battle stats
     const hasWorkStats = m.manuallabor !== null && m.manuallabor !== undefined;
     const workStatsCell = hasWorkStats ? `
-        <div style="font-family:'Share Tech Mono',monospace;font-size:0.72rem;line-height:1.35;white-space:nowrap;">
-          <div><span style="color:#a78df5;font-weight:600;">MAN</span> ${formatNumFull(m.manuallabor)}</div>
-          <div><span style="color:#27ae60;font-weight:600;">INT</span> ${formatNumFull(m.intelligence)}</div>
-          <div><span style="color:#e67e22;font-weight:600;">END</span> ${formatNumFull(m.endurance)}</div>
-          <div style="border-top:1px solid #333;margin-top:1px;padding-top:1px;text-align:center;font-weight:600;color:#c0bcbc;">${formatNumFull((parseInt(m.manuallabor) || 0) + (parseInt(m.intelligence) || 0) + (parseInt(m.endurance) || 0))}</div>
-        </div>` : '<span style="color:#555;font-size:0.7rem;">—</span>';
+      <div style="font-family:'Share Tech Mono',monospace;font-size:0.72rem;line-height:1.3;">
+        <div><span style="color:#a78df5;font-weight:600;">MAN</span> ${formatNumFull(m.manuallabor)}</div>
+        <div><span style="color:#27ae60;font-weight:600;">INT</span> ${formatNumFull(m.intelligence)}</div>
+        <div><span style="color:#e67e22;font-weight:600;">END</span> ${formatNumFull(m.endurance)}</div>
+        <div style="border-top:1px solid #333;margin-top:1px;padding-top:1px;text-align:center;font-weight:600;color:#c0bcbc;">${formatNumFull((parseInt(m.manuallabor) || 0) + (parseInt(m.intelligence) || 0) + (parseInt(m.endurance) || 0))}</div>
+      </div>` : '<span style="color:#555;font-size:0.7rem;">—</span>';
 
-    // Compact API key display
     const hasKey = m.hasApiKey ? '✅' : '❌';
     const keyUpdated = m.tornKeyUpdatedAt
       ? new Date(m.tornKeyUpdatedAt).toLocaleDateString()
@@ -4087,7 +4118,41 @@ function renderMemberOverview() {
       ? `<button class="btn btn-small btn-danger" onclick="removeUser(${m.id}, '${escapeHtml(m.name)}')" style="padding:2px 6px;font-size:0.7rem;">✕</button>`
       : '—';
 
-    return `<tr>
+    return { i, m, property, job, lastActionCell, lastActionStyle, statsCell, workStatsCell, apiCell, removeBtn };
+  });
+
+  if (isMobile) {
+    // Mobile: one card per member, stacked label/value rows, all fields retained.
+    const cards = members.map(({ i, m, property, job, lastActionCell, lastActionStyle, statsCell, workStatsCell, apiCell, removeBtn }) => `
+      <article class="admin-member-card">
+        <header class="admin-member-card-head">
+          <span class="admin-member-card-rank">${i + 1}</span>
+          <a href="https://www.torn.com/profiles.php?XID=${m.id}" target="_blank" rel="noopener" class="admin-member-card-name"
+             style="color:#a78df5;text-decoration:none;">${escapeHtml(m.name)}</a>
+          <span class="admin-member-card-id" style="color:#555;font-size:0.7rem;">[${m.id}]</span>
+          <span class="admin-member-card-lvl" style="font-size:0.78rem;color:#c0bcbc;">Lvl ${m.level || '—'}</span>
+          <span class="admin-member-card-donator" style="font-size:0.7rem;color:${m.energy?.maximum >= 150 ? '#f0a500' : '#555'};">
+            ${m.energy?.maximum >= 150 ? '★' : '○'}
+          </span>
+        </header>
+        <div class="admin-member-card-body">
+          <div class="admin-member-row"><span class="admin-member-label">Position</span><span class="admin-member-value" style="max-width:120px;overflow:hidden;text-overflow:ellipsis;">${m.position || '—'}</span></div>
+          <div class="admin-member-row"><span class="admin-member-label">Housing</span><span class="admin-member-value" style="max-width:110px;overflow:hidden;text-overflow:ellipsis;">${property}</span></div>
+          <div class="admin-member-row"><span class="admin-member-label">Job</span><span class="admin-member-value">${job}</span></div>
+          <div class="admin-member-row"><span class="admin-member-label">Last Action</span><span class="admin-member-value" style="${lastActionStyle};">${lastActionCell}</span></div>
+          ${statsCell.trim() === '—' ? '' : `<div class="admin-member-row"><span class="admin-member-label">Battle Stats</span><span class="admin-member-value">${statsCell}</span></div>`}
+          ${workStatsCell.trim() === '—' ? '' : `<div class="admin-member-row"><span class="admin-member-label">Work Stats</span><span class="admin-member-value">${workStatsCell}</span></div>`}
+          <div class="admin-member-row"><span class="admin-member-label">API Key</span><span class="admin-member-value">${apiCell}</span></div>
+        </div>
+        <footer class="admin-member-card-foot">${removeBtn}</footer>
+      </article>
+    `).join('');
+
+    container.innerHTML = `<div class="admin-overview-cards">${cards}</div>`;
+  } else {
+    // Desktop: table without the cooldown columns.
+    const rows = members.map(({ i, m, property, job, lastActionCell, lastActionStyle, statsCell, workStatsCell, apiCell, removeBtn }) => `
+      <tr>
         <td style="color:#555;font-size:0.75rem;text-align:center;width:30px;">${i + 1}</td>
         <td style="max-width:150px;">
           <a href="https://www.torn.com/profiles.php?XID=${m.id}" target="_blank" rel="noopener"
@@ -4098,44 +4163,40 @@ function renderMemberOverview() {
         <td style="font-size:0.78rem;max-width:100px;overflow:hidden;text-overflow:ellipsis;">${m.position || '—'}</td>
         <td style="font-size:0.78rem;max-width:90px;overflow:hidden;text-overflow:ellipsis;">${property}</td>
         <td style="font-size:0.78rem;max-width:75px;">${job}</td>
-        <td style="font-size:0.78rem;">${energyCell}</td>
-        <td style="font-size:0.75rem;text-align:center;width:60px;">${medicalCell}</td>
-        <td style="${lastActionStyle};white-space:nowrap;width:80px;">${lastActionCell}</td>
+        <td style="${lastActionStyle};white-space:nowrap;width:80px;font-size:0.75rem;">${lastActionCell}</td>
         <td style="font-size:0.78rem;">${statsCell}</td>
         <td style="font-size:0.78rem;">${workStatsCell}</td>
         <td style="font-size:0.75rem;text-align:center;width:50px;">${apiCell}</td>
         <td style="text-align:center;width:40px;">${removeBtn}</td>
-      </tr>`;
-  }).join('');
+      </tr>
+    `).join('');
 
-  container.innerHTML = `
-    <div style="overflow-x:auto;">
-      <table class="members-table overview-table">
-        <thead>
-          <tr>
-            <th style="text-align:center;width:40px;">#</th>
-            <th class="sortable" onclick="sortOverview('name')"       style="cursor:pointer;">Name${arrow('name')}</th>
-            <th style="text-align:center;">Lvl</th>
-            <th class="sortable" onclick="sortOverview('position')"   style="cursor:pointer;">Position${arrow('position')}</th>
-            <th class="sortable" onclick="sortOverview('property')"   style="cursor:pointer;">Housing${arrow('property')}</th>
-            <th class="sortable" onclick="sortOverview('job')"        style="cursor:pointer;">Job${arrow('job')}</th>
-            <th class="sortable" onclick="sortOverview('energy')"     style="cursor:pointer;">Energy & Cooldowns${arrow('energy')}</th>
-            <th class="sortable" onclick="sortOverview('medical')"    style="cursor:pointer;">Medical CD${arrow('medical')}</th>
-            <th class="sortable" onclick="sortOverview('lastaction')" style="cursor:pointer;">Last Action${arrow('lastaction')}</th>
-            <th class="sortable" onclick="sortOverview('totalstats')" style="cursor:pointer;">Battle Stats${arrow('totalstats')}</th>
-            <th>Work Stats</th>
-            <th class="sortable" onclick="sortOverview('lastseen')"   style="cursor:pointer;">API Key${arrow('lastseen')}</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>${rows}</tbody>
-      </table>
-    </div>
-    <p style="font-size:0.75rem;color:#444;margin-top:0.5rem;padding:0 0.5rem;">
-      ★ = Donator &nbsp;|&nbsp; 💊 = Drug cooldown &nbsp;|&nbsp; ⚡ = Booster cooldown &nbsp;|&nbsp;
-      <span style="color:#ff4444;">Red last action</span> = offline 23+ hours &nbsp;|&nbsp;
-      Stats: <span style="color:#e74c3c;">STR</span> <span style="color:#3498db;">DEF</span> <span style="color:#2ecc71;">SPD</span> <span style="color:#f39c12;">DEX</span>
-    </p>`;
+    container.innerHTML = `
+      <div style="overflow-x:auto;">
+        <table class="members-table overview-table">
+          <thead>
+            <tr>
+              <th style="text-align:center;width:40px;">#</th>
+              <th class="sortable" onclick="sortOverview('name')"       style="cursor:pointer;">Name${arrow('name')}</th>
+              <th style="text-align:center;">Lvl</th>
+              <th class="sortable" onclick="sortOverview('position')"   style="cursor:pointer;">Position${arrow('position')}</th>
+              <th class="sortable" onclick="sortOverview('property')"   style="cursor:pointer;">Housing${arrow('property')}</th>
+              <th class="sortable" onclick="sortOverview('job')"        style="cursor:pointer;">Job${arrow('job')}</th>
+              <th class="sortable" onclick="sortOverview('lastaction')" style="cursor:pointer;">Last Action${arrow('lastaction')}</th>
+              <th class="sortable" onclick="sortOverview('totalstats')" style="cursor:pointer;">Battle Stats${arrow('totalstats')}</th>
+              <th>Work Stats</th>
+              <th class="sortable" onclick="sortOverview('lastseen')"   style="cursor:pointer;">API Key${arrow('lastseen')}</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+      <p style="font-size:0.75rem;color:#444;margin-top:0.5rem;padding:0 0.5rem;">
+        <span style="color:#ff4444;">Red last action</span> = offline 23+ hours &nbsp;|&nbsp;
+        Stats: <span style="color:#e74c3c;">STR</span> <span style="color:#3498db;">DEF</span> <span style="color:#2ecc71;">SPD</span> <span style="color:#f39c12;">DEX</span>
+      </p>`;
+  }
 }
 
 // ─── Faction Loans ────────────────────────────────────────────────────────────
@@ -4184,8 +4245,8 @@ function renderFactionLoans(members, totals, armoryItems) {
     return a.name.localeCompare(b.name);
   });
 
-  const rows = sorted.map(m => {
-    // Use word-wrap and smaller font to fit all columns on screen
+  // Build per-member loan slot HTML (shared by table + mobile cards).
+  const loanSlots = m => {
     const primary = m.primary ? `<span title="${escapeHtml(m.primary)}" style="display:block;word-wrap:break-word;overflow-wrap:break-word;font-size:0.72rem;max-width:80px;">${escapeHtml(m.primary)}</span>` : '<span style="color:#555;font-size:0.72rem;">✕</span>';
     const secondary = m.secondary ? `<span title="${escapeHtml(m.secondary)}" style="display:block;word-wrap:break-word;overflow-wrap:break-word;font-size:0.72rem;max-width:70px;">${escapeHtml(m.secondary)}</span>` : '<span style="color:#555;font-size:0.72rem;">✕</span>';
     const melee = m.melee ? `<span title="${escapeHtml(m.melee)}" style="display:block;word-wrap:break-word;overflow-wrap:break-word;font-size:0.72rem;max-width:70px;">${escapeHtml(m.melee)}</span>` : '<span style="color:#555;font-size:0.72rem;">✕</span>';
@@ -4194,6 +4255,11 @@ function renderFactionLoans(members, totals, armoryItems) {
     const gloves = m.gloves ? `<span title="${escapeHtml(m.gloves)}" style="display:block;word-wrap:break-word;overflow-wrap:break-word;font-size:0.72rem;max-width:60px;">${escapeHtml(m.gloves)}</span>` : '<span style="color:#555;font-size:0.72rem;">✕</span>';
     const pants = m.pants ? `<span title="${escapeHtml(m.pants)}" style="display:block;word-wrap:break-word;overflow-wrap:break-word;font-size:0.72rem;max-width:60px;">${escapeHtml(m.pants)}</span>` : '<span style="color:#555;font-size:0.72rem;">✕</span>';
     const boots = m.boots ? `<span title="${escapeHtml(m.boots)}" style="display:block;word-wrap:break-word;overflow-wrap:break-word;font-size:0.72rem;max-width:60px;">${escapeHtml(m.boots)}</span>` : '<span style="color:#555;font-size:0.72rem;">✕</span>';
+    return { primary, secondary, melee, head, body, gloves, pants, boots };
+  };
+
+  const rows = sorted.map(m => {
+    const { primary, secondary, melee, head, body, gloves, pants, boots } = loanSlots(m);
 
     return `<tr style="vertical-align:top;">
       <td style="max-width:100px;">
@@ -4211,25 +4277,58 @@ function renderFactionLoans(members, totals, armoryItems) {
     </tr>`;
   }).join('');
 
-  container.innerHTML = `
-    <div style="overflow-x:auto;">
-      <table class="members-table overview-table" style="table-layout:fixed;width:100%;">
-        <thead>
-          <tr>
-            <th style="width:12%;">Member</th>
-            <th style="text-align:center;width:11%;">Primary</th>
-            <th style="text-align:center;width:11%;">Secondary</th>
-            <th style="text-align:center;width:11%;">Melee</th>
-            <th style="text-align:center;width:11%;">Head</th>
-            <th style="text-align:center;width:11%;">Body</th>
-            <th style="text-align:center;width:11%;">Gloves</th>
-            <th style="text-align:center;width:11%;">Pants</th>
-            <th style="text-align:center;width:11%;">Boots</th>
-          </tr>
-        </thead>
-        <tbody>${rows}</tbody>
-      </table>
-    </div>`;
+  const isMobile = window.matchMedia('(max-width: 768px)').matches;
+
+  if (isMobile) {
+    // Mobile: one card per member, stacked gear rows.
+    const cards = sorted.map(m => {
+      const { primary, secondary, melee, head, body, gloves, pants, boots } = loanSlots(m);
+      const slot = (label, html) => `
+        <div class="admin-loan-row"><span class="admin-loan-label">${label}</span><span class="admin-loan-value">${html}</span></div>`;
+      return `
+        <article class="admin-member-card">
+          <header class="admin-member-card-head">
+            <a href="https://www.torn.com/profiles.php?XID=${m.id}" target="_blank" rel="noopener" class="admin-member-card-name"
+               style="color:#a78df5;text-decoration:none;">${escapeHtml(m.name)}</a>
+            <span class="admin-member-card-position" style="font-size:0.72rem;color:#c0bcbc;">${escapeHtml(m.position || '—')}</span>
+          </header>
+          <div class="admin-member-card-body">
+            ${slot('Primary', primary)}
+            ${slot('Secondary', secondary)}
+            ${slot('Melee', melee)}
+            ${slot('Head', head)}
+            ${slot('Body', body)}
+            ${slot('Gloves', gloves)}
+            ${slot('Pants', pants)}
+            ${slot('Boots', boots)}
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    container.innerHTML = `<div class="admin-overview-cards">${cards}</div>`;
+  } else {
+    // Desktop: table (unchanged layout).
+    container.innerHTML = `
+      <div style="overflow-x:auto;">
+        <table class="members-table overview-table" style="table-layout:fixed;width:100%;">
+          <thead>
+            <tr>
+              <th style="width:12%;">Member</th>
+              <th style="text-align:center;width:11%;">Primary</th>
+              <th style="text-align:center;width:11%;">Secondary</th>
+              <th style="text-align:center;width:11%;">Melee</th>
+              <th style="text-align:center;width:11%;">Head</th>
+              <th style="text-align:center;width:11%;">Body</th>
+              <th style="text-align:center;width:11%;">Gloves</th>
+              <th style="text-align:center;width:11%;">Pants</th>
+              <th style="text-align:center;width:11%;">Boots</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  }
 }
 // ─── Member Equipment (leadership only) ─────────────────────────────────────────
 // Reads the DAILY stored snapshot from the server. Opening this tab never
@@ -4359,29 +4458,76 @@ function renderMemberEquipment(members, meta = {}) {
     </tr>`;
   }).join('');
 
+  const isMobile = window.matchMedia('(max-width: 768px)').matches;
   const stamp = meta.snapshotDate
     ? `Last synced <strong>${escapeHtml(meta.snapshotDate)}</strong>`
     : 'Not yet synced';
 
-  container.innerHTML = `
-    <p class="muted" style="margin-bottom:0.5rem;font-size:0.75rem;">${stamp}</p>
-    <div style="overflow-x:auto;">
-      <table class="members-table overview-table" style="table-layout:fixed;width:100%;">
-        <thead>
-          <tr>
-            <th style="width:11%;">Member</th>
-            <th style="text-align:center;width:12%;">Primary</th>
-            <th style="text-align:center;width:12%;">Secondary</th>
-            <th style="text-align:center;width:11%;">Melee</th>
-            <th style="text-align:center;width:12%;">Armor</th>
-            <th style="text-align:center;width:12%;">Most Used</th>
-            <th style="text-align:center;width:15%;">Weapon Upgrade</th>
-            <th style="text-align:center;width:15%;">Armor Upgrade</th>
-          </tr>
-        </thead>
-        <tbody>${rows}</tbody>
-      </table>
-    </div>`;
+  if (isMobile) {
+    // Mobile: one card per member, stacked gear rows.
+    const cards = sorted.map(m => {
+      const w = m.weapons || {};
+      const armorPieces = Array.isArray(m.armor) ? m.armor : [];
+      const weak = m.lowestQualityArmor;
+      const armorCell = armorPieces.length
+        ? `<span style="font-size:0.72rem;">🛡 ${formatNumFull(m.armorRatingTotal)}</span>
+           <span style="color:#666;font-size:0.65rem;display:block;">${armorPieces.length} piece${armorPieces.length === 1 ? '' : 's'}</span>
+           ${weak ? `<span title="Weakest piece: ${escapeHtml(weak.name)}"
+              style="color:#c9a227;font-size:0.65rem;display:block;">lowest: ${escapeHtml(weak.name)}</span>` : ''}`
+        : '<span style="color:#555;font-size:0.72rem;">—</span>';
+      const status = m.status && m.status !== 'ok'
+        ? `<span style="color:#8a6a6a;font-size:0.65rem;display:block;">${escapeHtml(statusLabel[m.status] || m.status)}</span>`
+        : '';
+
+      const slot = (label, html) => `
+        <div class="admin-loan-row"><span class="admin-loan-label">${label}</span><span class="admin-loan-value">${html}</span></div>`;
+
+      return `
+        <article class="admin-member-card">
+          <header class="admin-member-card-head">
+            <a href="https://www.torn.com/profiles.php?XID=${m.playerId}" target="_blank" rel="noopener" class="admin-member-card-name"
+               style="color:#a78df5;text-decoration:none;">${escapeHtml(m.playerName || 'Unknown')}</a>
+            <span class="admin-member-card-position" style="font-size:0.72rem;color:#c0bcbc;">${escapeHtml(m.position || '—')}</span>
+            ${status}
+          </header>
+          <div class="admin-member-card-body">
+            ${slot('Primary', weaponCell(w.primary))}
+            ${slot('Secondary', weaponCell(w.secondary))}
+            ${slot('Melee', weaponCell(w.melee))}
+            ${slot('Armor', armorCell)}
+            ${slot('Most Used', weaponCell(m.mostUsedWeapon))}
+            ${slot('Weapon Upgrade', recommendationCell(m.recommendations?.weapon, m.playerId))}
+            ${slot('Armor Upgrade', recommendationCell(m.recommendations?.armor, m.playerId))}
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    container.innerHTML = `
+      <p class="muted" style="margin-bottom:0.5rem;font-size:0.75rem;">${stamp}</p>
+      <div class="admin-overview-cards">${cards}</div>`;
+  } else {
+    // Desktop: table (unchanged layout).
+    container.innerHTML = `
+      <p class="muted" style="margin-bottom:0.5rem;font-size:0.75rem;">${stamp}</p>
+      <div style="overflow-x:auto;">
+        <table class="members-table overview-table" style="table-layout:fixed;width:100%;">
+          <thead>
+            <tr>
+              <th style="width:11%;">Member</th>
+              <th style="text-align:center;width:12%;">Primary</th>
+              <th style="text-align:center;width:12%;">Secondary</th>
+              <th style="text-align:center;width:11%;">Melee</th>
+              <th style="text-align:center;width:12%;">Armor</th>
+              <th style="text-align:center;width:12%;">Most Used</th>
+              <th style="text-align:center;width:15%;">Weapon Upgrade</th>
+              <th style="text-align:center;width:15%;">Armor Upgrade</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  }
 }
 
 // Run a live re-sweep of every member's gear right now. The daily 03:00 UTC
@@ -7004,7 +7150,7 @@ function downloadNotificationCsv(notificationId) {
 
 function showAdminTab(tabId, el) {
   // Deactivate all tabs
-  document.querySelectorAll('.admin-tab').forEach(tab => tab.classList.remove('active'));
+  document.querySelectorAll('.admin-dashboard-btn').forEach(tab => tab.classList.remove('active'));
   // Hide all tab content
   document.querySelectorAll('.admin-tab-content').forEach(content => content.classList.remove('active'));
 
@@ -7017,11 +7163,6 @@ function showAdminTab(tabId, el) {
 
   // Auto-fetch data when switching tabs
   switch (tabId) {
-    case 'member-overview':
-      if (document.getElementById('admin-overview-data').innerHTML.includes('empty-state')) {
-        fetchMemberOverview();
-      }
-      break;
     case 'faction-loans':
       if (document.getElementById('admin-loans-data').innerHTML.includes('empty-state')) {
         fetchFactionLoans();
@@ -8247,33 +8388,34 @@ function calcGymGains() {
 }
 
 (function initDashboard() {
-  // Check URL hash for a specific section to navigate to
+  // Check URL hash for a specific section to navigate to (backward compat)
   const hash = window.location.hash.replace('#', '');
   const validSections = ['my-day', 'profile', 'torn', 'gym-gains', 'targets', 'faction', 'travel', 'training', 'bank-rates', 'war', 'stocks', 'oc', 'scripts', 'companies', 'competition', 'admin'];
   
   if (hash && validSections.includes(hash)) {
-    // Navigate to the section specified in the URL hash
-    const navItem = document.querySelector(`.nav-item[href="#${hash}"]`);
-    showSection(hash, navItem);
+    showSection(hash);
   } else if (typeof IS_EMPLOYEE !== 'undefined' && IS_EMPLOYEE) {
     // Employees default to Targets
-    const navItem = document.querySelector('.nav-item[href="#targets"]');
-    showSection('targets', navItem);
-  } else if (document.getElementById('my-day-data')) {
-    // Default: Auto-load My Day (faction members)
-    fetchMyDay();
-  } else if (document.getElementById('targets-data')) {
-    // Fallback: if targets section exists, show it
-    const navItem = document.querySelector('.nav-item[href="#targets"]');
-    showSection('targets', navItem);
+    showSection('targets');
+  } else {
+    // A section may already be active via server-side defaultSection (path-based routing)
+    const activeSection = document.querySelector('.section.active');
+    if (activeSection && validSections.includes(activeSection.id)) {
+      showSection(activeSection.id);
+    } else if (document.getElementById('my-day-data')) {
+      // Default: Auto-load My Day (faction members)
+      fetchMyDay();
+    } else if (document.getElementById('targets-data')) {
+      // Fallback: if targets section exists, show it
+      showSection('targets');
+    }
   }
 
   // Listen for hash changes (e.g., browser back/forward buttons)
   window.addEventListener('hashchange', function() {
     const newHash = window.location.hash.replace('#', '');
     if (newHash && validSections.includes(newHash)) {
-      const navItem = document.querySelector(`.nav-item[href="#${newHash}"]`);
-      showSection(newHash, navItem);
+      showSection(newHash);
     }
   });
 
@@ -8599,3 +8741,16 @@ function renderRollResult(data) {
     : '';
   box.innerHTML = `<p id="competition-roll-message" style="margin:0;">🎰 Winner: <strong>${escapeHtml(winner.playerName)}</strong>${position}${pool}</p>`;
 }
+
+// ── Page Initialization ───────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  // Load user's pinned sections
+  fetchFavorites();
+});
+
+// Re-render admin tabs that have data when crossing the mobile/desktop breakpoint.
+window.matchMedia('(max-width: 768px)').addEventListener('change', () => {
+  if (overviewData.length) renderMemberOverview();
+  if (loansData.length) renderFactionLoans(loansData, null, null);
+  if (memberEquipmentData.length) renderMemberEquipment(memberEquipmentData, { snapshotDate: memberEquipmentSnapshotDate || null });
+});

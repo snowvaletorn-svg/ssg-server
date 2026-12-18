@@ -67,14 +67,14 @@
 
 /* ── Dashboard Layout ──────────────────────────────────────────────────── */
 .dashboard {
-  padding: 2rem 0 4rem;
+  padding: 80px 0 4rem;
 }
 
 .dashboard-layout {
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
-  margin-top: 1.5rem;
+  margin-top: 1rem;
 }
 
 /* ── Nav Bar (top) — sidebar renders as a horizontal bar above content on all screens ── */
@@ -146,6 +146,12 @@
   font-size: 1.3rem;
   letter-spacing: 0.03em;
   text-transform: uppercase;
+}
+
+/* Admin panel — Leadership colored left border bar */
+#admin .section-header {
+  border-left: 4px solid #cf3ee5;
+  padding-left: 0.75rem;
 }
 
 .card {
@@ -926,43 +932,50 @@
   display: block;
 }
 
-/* ── Admin Tabs ──────────────────────────────────────────────────────────── */
-.admin-tabs {
-  display: flex;
-  gap: 0;
-  background: #1a1919;
-  border: 1px solid #2a2828;
-  border-radius: 8px 8px 0 0;
-  overflow-x: auto;
-  flex-shrink: 0;
-  margin-bottom: 0;
+/* ── Admin Dashboard (button grid instead of scroll tabs) ───────────────────── */
+.admin-dashboard {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.75rem;
+  margin: 1rem 0 1.25rem;
 }
 
-.admin-tab {
-  padding: 0.9rem 1.25rem;
+.admin-dashboard-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.95rem 0.6rem;
   font-family: 'Rajdhani', sans-serif;
-  font-size: 0.95rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: #666;
+  background: #1a1919;
+  border: 1px solid #2a2828;
+  border-radius: 8px;
   cursor: pointer;
-  border: none;
-  background: none;
-  white-space: nowrap;
   transition: all 0.2s;
-  border-bottom: 3px solid transparent;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.3;
 }
 
-.admin-tab:hover {
+.admin-dashboard-btn:hover {
   color: #c0bcbc;
   background: rgba(54, 17, 176, 0.1);
+  border-color: #3611b0;
 }
 
-.admin-tab.active {
+.admin-dashboard-btn.active {
   color: #fff;
-  border-bottom-color: #3611b0;
   background: #161515;
+  border-color: #3611b0;
+  box-shadow: 0 0 0 1px #3611b0;
+}
+
+.admin-dashboard-icon {
+  font-size: 1.6rem;
+  line-height: 1;
 }
 
 .admin-tab-content {
@@ -1133,41 +1146,33 @@
     grid-template-columns: repeat(2, 1fr);
   }
 
-  .admin-tabs {
-    gap: 0.5rem;
-    padding: 0.5rem;
-    border-radius: 8px;
-    margin-bottom: 0.75rem;
-    background: #161515;
-    border: 1px solid #2a2828;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: thin;
+  .admin-dashboard {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.6rem;
+    margin: 0.75rem 0 1rem;
   }
 
-  .admin-tab {
-    flex: 0 0 auto;
-    min-height: 40px;
-    padding: 0.6rem 0.9rem;
-    font-size: 0.85rem;
-    border: 1px solid #2a2828;
+  .admin-dashboard-btn {
+    padding: 0.8rem 0.5rem;
+    font-size: 0.75rem;
     border-radius: 6px;
-    border-bottom: 1px solid #2a2828;
-    background: #1a1919;
-    color: #a0a0a0;
   }
 
-  .admin-tab.active {
-    border-color: #3611b0;
-    border-bottom-color: #3611b0;
-    background: rgba(54, 17, 176, 0.2);
-    color: #fff;
+  .admin-dashboard-icon {
+    font-size: 1.4rem;
   }
 
   .admin-tab-content {
     border-top: 1px solid #2a2828;
     border-radius: 8px;
     padding: 1rem;
+  }
+
+  /* Extra-small: single column */
+  @media (max-width: 480px) {
+    #admin .admin-dashboard {
+      grid-template-columns: 1fr;
+    }
   }
 
   #tab-faction-loans .section-header {
@@ -1182,28 +1187,146 @@
 
   #tab-faction-loans table,
   #tab-weapon-armor table,
-  #tab-medical-items table,
-  #tab-drugs table,
-  #tab-utilities-inventory table,
-  #tab-members-overview table {
+  #tab-medical-inventory table,
+  #tab-drug-inventory table,
+  #tab-utilities-inventory table {
     font-size: 0.78rem;
-    min-width: 760px;
+    min-width: 560px;
     width: max-content;
     table-layout: auto;
+  }
+
+  /* Member Overview: cards on mobile instead of a wide table */
+  .admin-overview-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .admin-member-card {
+    background: #1a1919;
+    border: 1px solid #2a2828;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .admin-member-card + .admin-member-card {
+    margin-top: 0.5rem;
+  }
+
+  .admin-member-card-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 0.9rem;
+    background: #161515;
+    border-bottom: 1px solid #2a2828;
+    flex-wrap: wrap;
+  }
+
+  .admin-member-card-rank {
+    font-size: 0.75rem;
+    color: #555;
+    min-width: 20px;
+    text-align: center;
+  }
+
+  .admin-member-card-name {
+    font-weight: 700;
+    font-size: 0.9rem;
+  }
+
+  .admin-member-card-lvl {
+    margin-left: auto;
+  }
+
+  .admin-member-card-body {
+    padding: 0.6rem 0.9rem;
+    font-size: 0.78rem;
+    color: #c0bcbc;
+  }
+
+  .admin-member-row {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 0.25rem;
+    flex-wrap: wrap;
+  }
+
+  .admin-member-label {
+    flex: 0 0 75px;
+    font-size: 0.72rem;
+    color: #666;
+  }
+
+  .admin-member-value {
+    flex: 1 1 auto;
+    font-size: 0.78rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .admin-member-card-foot {
+    padding: 0.5rem 0.9rem;
+    border-top: 1px solid #2a2828;
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  /* Loan / equipment card rows */
+  .admin-loan-row {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 0.2rem;
+    flex-wrap: wrap;
+    font-size: 0.76rem;
+    color: #c0bcbc;
+  }
+
+  .admin-loan-label {
+    flex: 0 0 72px;
+    font-size: 0.7rem;
+    color: #666;
+    white-space: nowrap;
+  }
+
+  .admin-loan-value {
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Compact inventory tables on mobile so more columns fit on a single screen */
+  #tab-weapon-armor table,
+  #tab-medical-inventory table,
+  #tab-drug-inventory table,
+  #tab-utilities-inventory table {
+    font-size: 0.72rem;
+  }
+
+  #tab-weapon-armor th,
+  #tab-weapon-armor td,
+  #tab-medical-inventory th,
+  #tab-medical-inventory td,
+  #tab-drug-inventory th,
+  #tab-drug-inventory td,
+  #tab-utilities-inventory th,
+  #tab-utilities-inventory td {
+    padding: 0.3rem 0.4rem;
   }
 
   #tab-faction-loans th,
   #tab-faction-loans td,
   #tab-weapon-armor th,
   #tab-weapon-armor td,
-  #tab-medical-items th,
-  #tab-medical-items td,
-  #tab-drugs th,
-  #tab-drugs td,
+  #tab-medical-inventory th,
+  #tab-medical-inventory td,
+  #tab-drug-inventory th,
+  #tab-drug-inventory td,
   #tab-utilities-inventory th,
-  #tab-utilities-inventory td,
-  #tab-members-overview th,
-  #tab-members-overview td {
+  #tab-utilities-inventory td {
     padding: 0.45rem 0.5rem;
     white-space: normal;
     word-break: break-word;
@@ -1213,24 +1336,55 @@
 
   #tab-faction-loans thead th,
   #tab-weapon-armor thead th,
-  #tab-medical-items thead th,
-  #tab-drugs thead th,
-  #tab-utilities-inventory thead th,
-  #tab-members-overview thead th {
+  #tab-medical-inventory thead th,
+  #tab-drug-inventory thead th,
+  #tab-utilities-inventory thead th {
     position: sticky;
     top: 0;
     z-index: 2;
     background: #1a1919;
   }
 
+  /* Sticky first (Member) column on scrollable inventory tables */
+  #tab-faction-loans table th:first-child,
+  #tab-weapon-armor table th:first-child,
+  #tab-medical-inventory table th:first-child,
+  #tab-drug-inventory table th:first-child,
+  #tab-utilities-inventory table th:first-child,
+  #tab-faction-loans table td:first-child,
+  #tab-weapon-armor table td:first-child,
+  #tab-medical-inventory table td:first-child,
+  #tab-drug-inventory table td:first-child,
+  #tab-utilities-inventory table td:first-child {
+    position: sticky;
+    left: 0;
+    background: #161515;
+    z-index: 1;
+    border-right: 1px solid #2a2828;
+  }
+
   #admin-loans-data > .card,
   #admin-weapon-armor-data > .card,
-  #admin-medical-items-data > .card,
-  #admin-drugs-data > .card,
-  #admin-utilities-inventory-data > .card,
-  #admin-members-data > .card {
+  #admin-medical-inventory-data > .card,
+  #admin-drug-inventory-data > .card,
+  #admin-utilities-inventory-data > .card {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+  }
+
+  /* Scroll hint for horizontal tables on mobile */
+  #tab-faction-loans table::after,
+  #tab-weapon-armor table::after,
+  #tab-medical-inventory table::after,
+  #tab-drug-inventory table::after,
+  #tab-utilities-inventory table::after {
+    content: '← swipe to scroll →';
+    display: block;
+    text-align: center;
+    font-size: 0.68rem;
+    color: #666;
+    margin-top: 0.35rem;
+    padding-bottom: 0.2rem;
   }
 }
 
@@ -1557,5 +1711,439 @@
   }
   .gym-gains-result-grid {
     flex-direction: column;
+  }
+}
+
+/* ── TOP NAVIGATION MENUBAR ── */
+.top-nav {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: #161515;
+  border-bottom: 1px solid #2a2828;
+}
+
+.top-nav-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0.6rem 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+/* Brand */
+.top-nav-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.top-nav-logo {
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 1.25rem;
+  color: #fff;
+  text-decoration: none;
+  letter-spacing: 0.03em;
+}
+
+.top-nav-logo .logo-dot {
+  color: #3611b0;
+}
+
+.top-nav-home {
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: #c0bcbc;
+  text-decoration: none;
+}
+
+.top-nav-home:hover {
+  color: #fff;
+}
+
+/* Pinned Favorites */
+.top-nav-pinned {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.nav-pin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: 6px;
+  background: transparent;
+  border: 1px solid #2a2828;
+  color: #c0bcbc;
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+
+.nav-pin-btn:hover {
+  background: rgba(54, 17, 176, 0.1);
+  border-color: #3611b0;
+  color: #fff;
+}
+
+.nav-pin-btn .pin-icon {
+  font-size: 1.1rem;
+}
+
+/* Menu */
+.top-nav-menu {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.menu-btn {
+  background: none;
+  border: none;
+  color: #c0bcbc;
+  font-size: 1.4rem;
+  cursor: pointer;
+  padding: 0.4rem;
+  border-radius: 4px;
+  transition: all 0.2s;
+}
+
+.menu-btn:hover {
+  color: #fff;
+  background: rgba(54, 17, 176, 0.1);
+}
+
+.menu-btn[aria-expanded="true"] {
+  color: #fff;
+  background: rgba(54, 17, 176, 0.15);
+}
+
+.menu-dropdown {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  background: #1a1919;
+  border: 1px solid #2a2828;
+  border-radius: 8px;
+  min-width: 260px;
+  padding: 0.5rem 0;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  z-index: 101;
+  display: none;
+}
+
+.menu-dropdown.open {
+  display: block;
+  animation: menuFade 0.15s ease;
+  max-height: 80vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@keyframes menuFade {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.menu-group {
+  margin-bottom: 0.5rem;
+}
+
+.menu-group-title {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #666;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid #2a2828;
+  margin: 0;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 1rem;
+  color: #c0bcbc;
+  text-decoration: none;
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: all 0.2s;
+  border: none;
+  background: none;
+  width: 100%;
+  text-align: left;
+}
+
+.menu-item:hover {
+  background: rgba(54, 17, 176, 0.1);
+  color: #fff;
+}
+
+.menu-item-danger {
+  color: #e74c3c;
+}
+
+.menu-item-danger:hover {
+  background: rgba(231, 76, 60, 0.1);
+  color: #e74c3c;
+}
+
+.menu-divider {
+  height: 1px;
+  background: #2a2828;
+  margin: 0.5rem 0;
+}
+
+/* Actions */
+.top-nav-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+/* ── LANDING PAGE ── */
+.landing-header {
+  margin-bottom: 2rem;
+}
+
+.landing-header h1 {
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 1.75rem;
+  color: #c0bcbc;
+  margin: 0 0 0.5rem;
+  letter-spacing: 0.03em;
+}
+
+.landing-header h1 strong {
+  color: #fff;
+}
+
+.landing-subtitle {
+  font-size: 0.95rem;
+  color: #888;
+  margin: 0;
+}
+
+.landing-section {
+  margin-bottom: 2.5rem;
+}
+
+.landing-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.landing-section-header h2 {
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 1.1rem;
+  color: #c0bcbc;
+  margin: 0;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.landing-section-link {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 0.85rem;
+  color: #3611b0;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.landing-section-link:hover {
+  text-decoration: underline;
+}
+
+/* Card Grid */
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.85rem;
+}
+
+.pinned-grid {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.85rem;
+}
+
+.landing-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.9rem 0.75rem;
+  background: #161515;
+  border: 1px solid #2a2828;
+  border-radius: 8px;
+  text-decoration: none;
+  color: #c0bcbc;
+  transition: all 0.2s;
+  text-align: center;
+}
+
+.landing-card:hover {
+  border-color: #3611b0;
+  background: #1a1919;
+  transform: translateY(-2px);
+}
+
+.landing-card-admin {
+  border-left: 4px solid #cf3ee5;
+}
+
+.landing-card-admin:hover {
+  border-left-color: #cf3ee5;
+}
+
+.card-icon {
+  font-size: 1.7rem;
+  line-height: 1;
+}
+
+.card-title {
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: #fff;
+  letter-spacing: 0.03em;
+}
+
+.card-desc {
+  font-size: 0.7rem;
+  color: #888;
+  line-height: 1.3;
+}
+
+.card-pin {
+  font-size: 0.7rem;
+  color: #f0a500;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+/* ── Responsive ── */
+@media (max-width: 768px) {
+  .card-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .top-nav-inner {
+    padding: 0.45rem 0.9rem;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: nowrap;
+  }
+
+  .top-nav-brand {
+    justify-content: flex-start;
+    width: auto;
+    order: 1;
+  }
+
+  .top-nav-home {
+    display: none;
+  }
+
+  .top-nav-pinned {
+    display: none;
+  }
+
+  .top-nav-menu {
+    order: 2;
+    width: auto;
+    margin-left: auto;
+  }
+
+  .menu-btn {
+    width: auto;
+    justify-content: center;
+    padding: 0.45rem;
+    font-size: 1.35rem;
+  }
+
+  .top-nav-actions {
+    display: none;
+  }
+
+  .menu-dropdown {
+    position: static;
+    box-shadow: none;
+    border: none;
+    border-radius: 0;
+    min-width: auto;
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .card-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .top-nav-inner {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: nowrap;
+    padding: 0.45rem 0.9rem;
+  }
+
+  .top-nav-brand {
+    width: auto;
+    justify-content: flex-start;
+    order: 1;
+  }
+
+  .top-nav-home {
+    display: none;
+  }
+
+  .top-nav-pinned {
+    display: none;
+  }
+
+  .top-nav-menu {
+    order: 2;
+    width: auto;
+    margin-left: auto;
+  }
+
+  .menu-btn {
+    width: auto;
+    justify-content: center;
+    padding: 0.45rem;
+    font-size: 1.35rem;
+  }
+
+  .top-nav-actions {
+    display: none;
   }
 }

@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard - SSG Server</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/dashboard.css">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Montserrat:wght@400;600;700&display=swap"
+    rel="stylesheet">
+</head>
+
+<body>
+  <%- include('partials/top-nav'); %>
+
+  <!-- ── PERSISTENT IMPERSONATION BANNER ── -->
+  <% if (isImpersonating) { %>
+  <div class="impersonation-banner">
+    <span>🔍 You are currently viewing as <strong><%= impersonatedRole %></strong> role</span>
+    <button class="btn btn-small btn-outline" onclick="clearRoleView()" style="border-color:#f0c040;color:#f0c040;">✕ Return to My View</button>
+  </div>
+  <% } %>
+
+  <% if (isEmployee) { %>
+  <div class="impersonation-banner" style="background: linear-gradient(135deg, #1a5276, #2c3e50); border-bottom: 2px solid #3498db;">
+    <span>🏢 <strong>Employee Account</strong> <% if (isTestUser) { %> · 🔬 <strong>TEST ACCOUNT</strong><% } %></span>
+  </div>
+  <% } %>
+
+  <div class="container">
+    <div class="dashboard">
+      <div class="dashboard-layout">
+
+        <!-- Welcome Header -->
+        <header class="landing-header">
+          <h1>Welcome back, <strong><%= user.ssgNick || user.username %></strong></h1>
+          <p class="landing-subtitle">Choose a section to get started. Pin your favorites for quick access from the top bar.</p>
+        </header>
+
+        <!-- Pinned Favorites (if any) -->
+        <% if (pinnedSections && pinnedSections.length > 0) { %>
+        <div class="landing-section">
+          <div class="landing-section-header">
+            <h2>📌 Pinned Favorites</h2>
+            <a href="/dashboard" class="landing-section-link">Manage pins →</a>
+          </div>
+          <div class="card-grid pinned-grid">
+            <% pinnedSections.forEach(function(sec) { %>
+            <a href="/dashboard/<%= sec %>" class="landing-card">
+              <div class="card-icon"><%= sectionIcon(sec) %></div>
+              <div class="card-title"><%= sec.charAt(0).toUpperCase() + sec.slice(1).replace('-', ' ') %></div>
+              <div class="card-pin">Pinned</div>
+            </a>
+            <% }); %>
+          </div>
+        </div>
+        <% } %>
+
+        <!-- All Sections -->
+        <div class="landing-section">
+          <div class="landing-section-header">
+            <h2>All Sections</h2>
+          </div>
+          <div class="card-grid">
+            <% if (!isEmployee) { %>
+            <a href="/dashboard/my-day" class="landing-card">
+              <div class="card-icon">🏠</div>
+              <div class="card-title">My Day</div>
+              <div class="card-desc">Energy, nerve, OC, war, stat goals, armory requests</div>
+            </a>
+            <a href="/dashboard/profile" class="landing-card">
+              <div class="card-icon">👤</div>
+              <div class="card-title">Profile</div>
+              <div class="card-desc">Your profile, API key, equipped gear</div>
+            </a>
+            <a href="/dashboard/torn" class="landing-card">
+              <div class="card-icon">🎮</div>
+              <div class="card-title">Personal Stats</div>
+              <div class="card-desc">Torn stats, level, bars, stat goals.</div>
+            </a>
+            <a href="/dashboard/honors" class="landing-card">
+              <div class="card-icon">🏅</div>
+              <div class="card-title">Honors & Awards</div>
+              <div class="card-desc">View your Torn honors, merits, and award progress.</div>
+            </a>
+            <a href="/dashboard/crime-record" class="landing-card">
+              <div class="card-icon">🔪</div>
+              <div class="card-title">Crime Record</div>
+              <div class="card-desc">View your crime history and offense categories.</div>
+            </a>
+            <a href="/dashboard/racing" class="landing-card">
+              <div class="card-icon">🏎️</div>
+              <div class="card-title">Racing Stats</div>
+              <div class="card-desc">View your racing results, win rate, and track breakdown.</div>
+            </a>
+            <a href="/dashboard/gym-gains" class="landing-card">
+              <div class="card-icon">💪</div>
+              <div class="card-title">Gym Gains</div>
+              <div class="card-desc">Estimate training gains from gym sessions</div>
+            </a>
+            <% } %>
+            <a href="/dashboard/targets" class="landing-card">
+              <div class="card-icon">🎯</div>
+              <div class="card-title">Targets</div>
+              <div class="card-desc">Find inactive players to attack via FFScouter</div>
+            </a>
+            <% if (!isEmployee) { %>
+            <a href="/dashboard/faction" class="landing-card">
+              <div class="card-icon">⚔️</div>
+              <div class="card-title">Faction</div>
+              <div class="card-desc">Faction stats and member data</div>
+            </a>
+            <% } %>
+            <a href="/dashboard/travel" class="landing-card">
+              <div class="card-icon">✈️</div>
+              <div class="card-title">Travel</div>
+              <div class="card-desc">Travel status and profit calculator</div>
+            </a>
+            <% if (!isEmployee) { %>
+            <a href="/dashboard/training" class="landing-card">
+              <div class="card-icon">📚</div>
+              <div class="card-title">Training</div>
+              <div class="card-desc">Faction training channels and resources</div>
+            </a>
+            <% } %>
+            <a href="/dashboard/bank-rates" class="landing-card">
+              <div class="card-icon">🏦</div>
+              <div class="card-title">Bank Rates</div>
+              <div class="card-desc">Current bank interest rates and calculator</div>
+            </a>
+            <% if (!isEmployee) { %>
+            <a href="/dashboard/war" class="landing-card">
+              <div class="card-icon">🪖</div>
+              <div class="card-title">War</div>
+              <div class="card-desc">War panel, stats, enemy data, payout calculator</div>
+            </a>
+            <% } %>
+            <a href="/dashboard/stocks" class="landing-card">
+              <div class="card-icon">📈</div>
+              <div class="card-title">Stocks</div>
+              <div class="card-desc">Torn Stock Exchange data and tiers</div>
+            </a>
+            <a href="/dashboard/competition" class="landing-card">
+              <div class="card-icon">🏆</div>
+              <div class="card-title">Competition</div>
+              <div class="card-desc">Faction stat comparison and lottery roll</div>
+            </a>
+            <% if (!isEmployee) { %>
+            <a href="/dashboard/oc" class="landing-card">
+              <div class="card-icon">🗝️</div>
+              <div class="card-title">OC Tracking</div>
+              <div class="card-desc">Organized crime history and tracking</div>
+            </a>
+            <% } %>
+            <a href="/dashboard/scripts" class="landing-card">
+              <div class="card-icon">📜</div>
+              <div class="card-title">Scripts</div>
+              <div class="card-desc">Helpful userscripts to install</div>
+            </a>
+            <% if (isCompaniesAccess) { %>
+            <a href="/dashboard/companies" class="landing-card">
+              <div class="card-icon">🏢</div>
+              <div class="card-title">Companies</div>
+              <div class="card-desc">Company management and data</div>
+            </a>
+            <% } %>
+            <% if (isOwner || isLeadership) { %>
+            <a href="/dashboard/admin" class="landing-card landing-card-admin">
+              <div class="card-icon">🛡️</div>
+              <div class="card-title">Admin Panel</div>
+              <div class="card-desc">Member overview, equipment, inventories, snapshots</div>
+            </a>
+            <% } %>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ── HELP MODAL ── -->
+  <div id="help-modal" class="help-modal-overlay" onclick="closeHelpOnBackdrop(event)">
+    <div class="help-modal">
+      <div class="help-modal-header">
+        <span id="help-modal-title">Help</span>
+        <button class="help-close-btn" onclick="closeHelp()">✕</button>
+      </div>
+      <div class="help-modal-tabs" id="help-tabs"></div>
+      <div class="help-modal-body" id="help-modal-body"></div>
+    </div>
+  </div>
+
+  <script>
+    // Section icon mapping
+    function sectionIcon(sec) {
+      const icons = {
+        'my-day': '🏠',
+        'profile': '👤',
+        'torn': '🎮',
+        'gym-gains': '💪',
+        'targets': '🎯',
+        'faction': '⚔️',
+        'war': '🪖',
+        'oc': '🗝️',
+        'travel': '✈️',
+        'training': '📚',
+        'bank-rates': '🏦',
+        'stocks': '📈',
+        'competition': '🏆',
+        'scripts': '📜',
+        'companies': '🏢',
+        'admin': '🛡️'
+      };
+      return icons[sec] || '📄';
+    }
+
+    // Global flags for client-side JavaScript
+    const IS_LEADERSHIP = <%= (isOwner || isLeadership) ? 'true' : 'false' %>;
+    const IS_OWNER = <%= isOwner ? 'true' : 'false' %>;
+    const IS_EMPLOYEE = <%= isEmployee ? 'true' : 'false' %>;
+    const IS_UTILITY_LOANING = <%= isUtilityLoaning ? 'true' : 'false' %>;
+  </script>
+  <script src="/js/dashboard.js"></script>
+</body>
+
+</html>

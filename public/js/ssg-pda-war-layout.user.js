@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name SSG War Layout PDA
 // @namespace https://ssg-server.onrender.com
-// @version 1.2.9
+// @version 1.3.0
 // @description War and faction info page member status + cooldown icons - PDA friendly
 // @author SSG Team
 // @license MIT
@@ -18,6 +18,7 @@
 // @grant GM_xmlhttpRequest
 // @connect ssg-server.onrender.com
 // @connect localhost
+// @connect api.torn.com
 // @run-at document-idle
 // ==/UserScript==
 
@@ -86,6 +87,9 @@
 
     // ─── PERSISTENT REKEY BUTTON (always visible when registered) ──────────────
     var rekeyButton = null;
+    var dragging = false;
+    var dragOffset = { x: 0, y: 0 };
+
     function ensureRekeyButton() {
         if (!load('token') || !load('player_id')) {
             if (rekeyButton && rekeyButton.parentNode) {
@@ -99,17 +103,53 @@
         rekeyButton = document.createElement('button');
         rekeyButton.id = 'ssg-pda-rekey-btn';
         rekeyButton.textContent = '⟳ Update API Key';
-        rekeyButton.style.cssText =
-            'position:fixed;top:10px;right:10px;z-index:999998;padding:6px 10px;' +
-            'font-family:sans-serif;font-size:11px;font-weight:600;color:#e4e6eb;' +
-            'background:#2d3748;border:1px solid #3a4455;border-radius:6px;cursor:pointer;' +
-            'box-shadow:0 2px 8px rgba(0,0,0,0.3);opacity:0.85;transition:opacity 0.2s;';
-        rekeyButton.addEventListener('mouseenter', function () { rekeyButton.style.opacity = '1'; });
-        rekeyButton.addEventListener('mouseleave', function () { rekeyButton.style.opacity = '0.85'; });
+
+        // Load saved position or default to top-right
+        var savedPos = localStorage.getItem('pda_war_rekey_pos');
+        var style = 'padding:6px 10px;font-family:sans-serif;font-size:11px;font-weight:600;' +
+            'color:#e4e6eb;background:#2d3748;border:1px solid #3a4455;border-radius:6px;' +
+            'cursor:move;box-shadow:0 2px 8px rgba(0,0,0,0.3);opacity:0.85;' +
+            'z-index:999998;position:fixed;';
+
+        if (savedPos) {
+            style += savedPos;
+        } else {
+            style += 'top:10px;right:10px;';
+        }
+
+        rekeyButton.style.cssText = style;
+
+        rekeyButton.addEventListener('mousedown', function (e) {
+            if (e.button !== 0) return;
+            dragging = true;
+            dragOffset.x = e.clientX - rekeyButton.offsetLeft;
+            dragOffset.y = e.clientY - rekeyButton.offsetTop;
+            rekeyButton.style.opacity = '1';
+            e.preventDefault();
+        });
+
+        window.addEventListener('mousemove', function (e) {
+            if (!dragging) return;
+            rekeyButton.style.left = (e.clientX - dragOffset.x) + 'px';
+            rekeyButton.style.top = (e.clientY - dragOffset.y) + 'px';
+            rekeyButton.style.right = 'auto';
+        });
+
+        window.addEventListener('mouseup', function () {
+            if (!dragging) return;
+            dragging = false;
+            // Save position
+            var pos = 'left:' + rekeyButton.style.left + ';top:' + rekeyButton.style.top + ';';
+            localStorage.setItem('pda_war_rekey_pos', pos);
+        });
+
+        rekeyButton.addEventListener('mouseenter', function () { if (!dragging) rekeyButton.style.opacity = '1'; });
+        rekeyButton.addEventListener('mouseleave', function () { if (!dragging) rekeyButton.style.opacity = '0.85'; });
         rekeyButton.addEventListener('click', function () {
             save('token', ''); save('player_id', '');
             location.reload();
         });
+
         document.body.appendChild(rekeyButton);
     }
 
@@ -119,10 +159,11 @@
         pollInterval: 60000
     };
 
-    var state = { token: null, factionId: null, members: [], pageType: null };
-    var dataLoaded = false;
-    var lastFetchInfo = null;
-    var registrationModal = null;
+var state = { token: null, factionId: null, members: [], pageType: null };
+var dataLoaded = false;
+var lastFetchInfo = null;
+var registrationModal = null;
+var reviveCache = {};
 
     // ─── REGISTRATION MODAL (works on Desktop + Torn PDA) ──────────────────────
     function showRegistrationModal() {
@@ -159,9 +200,16 @@
                 '  <input id="ssg-reg-apikey" type="password" autocomplete="off" ' +
                 '    style="width:100%;padding:10px 12px;background:#2d3748;border:1px solid #3a4455;border-radius:6px;' +
                 '       color:#e4e6eb;font-size:14px;box-sizing:border-box;outline:none;" ' +
-                '    placeholder="Paste your Full Access API key here">' +
-                '</div>' +
-                '<div id="ssg-reg-error" style="display:none;margin-bottom:12px;padding:10px;background:#3d1a1a;border:1px solid #5a2a2a;border-radius:6px;font-size:13px;color:#f88;"></div>' +
+    '    placeholder="Paste your Full Access API key here">' +
+    '</div>' +
+    '<div style="margin-bottom:20px;">' +
+    '  <label style="display:block;font-size:12px;color:#9aa3b2;margin-bottom:6px;">Leadership API Key (for Revives)</label>' +
+    '  <input id="ssg-reg-revivekey" type="password" autocomplete="off" ' +
+    '    style="width:100%;padding:10px 12px;background:#2d3748;border:1px solid #3a4455;border-radius:6px;' +
+    '       color:#e4e6eb;font-size:14px;box-sizing:border-box;outline:none;" ' +
+    '    placeholder="Paste your Leadership API key here (optional)">' +
+    '</div>' +
+    '<div id="ssg-reg-error" style="display:none;margin-bottom:12px;padding:10px;background:#3d1a1a;border:1px solid #5a2a2a;border-radius:6px;font-size:13px;color:#f88;"></div>' +
                 '<div style="display:flex;gap:8px;justify-content:flex-end;">' +
                 '  <button id="ssg-reg-cancel" type="button" style="flex:1;padding:10px;background:transparent;border:1px solid #3a4455;border-radius:6px;color:#9aa3b2;font-size:13px;font-weight:600;cursor:pointer;">Cancel</button>' +
                 '  <button id="ssg-reg-submit" type="button" style="flex:1;padding:10px;background:#2e7d32;border:1px solid #3a8d3e;border-radius:6px;color:#fff;font-size:13px;font-weight:600;cursor:pointer;">Register</button>' +
@@ -173,6 +221,7 @@
 
             var serverInput = modal.querySelector('#ssg-reg-server');
             var keyInput = modal.querySelector('#ssg-reg-apikey');
+            var reviveKeyInput = modal.querySelector('#ssg-reg-revivekey');
             var errorEl = modal.querySelector('#ssg-reg-error');
             var submitBtn = modal.querySelector('#ssg-reg-submit');
             var cancelBtn = modal.querySelector('#ssg-reg-cancel');
@@ -208,6 +257,9 @@
 
                 CONFIG.serverUrl = serverUrl.replace(/\/+$/, '');
                 save('server_url', CONFIG.serverUrl);
+
+                var reviveKey = reviveKeyInput.value.trim();
+                if (reviveKey) { reviveSave('api_key', reviveKey); }
 
                 apiRequest('POST', '/api/pda/register', { apiKey: apiKey })
                     .then(function (result) {
@@ -415,12 +467,129 @@
         return energyBadge(getEnergy(m), getEnergyMax(m)) +
             cooldownBadge('💊', getCd(m, 'drug')) +
             cooldownBadge('🏥', getCd(m, 'medical')) +
-            cooldownBadge('🍺', getCd(m, 'booster'));
+            cooldownBadge('🍺', getCd(m, 'booster')) +
+            reviveBadge(m);
     }
+
+    // ─── REVIVE AUDITOR ─────────────────────────────────────────────────────────
+    function reviveLoad(key) { return localStorage.getItem('pda_war_revive_' + key) || ''; }
+    function reviveSave(key, value) { localStorage.setItem('pda_war_revive_' + key, String(value == null ? '' : value)); }
+
+    function reviveLabel(setting) {
+        if (setting === 'Everyone') return { label: 'Everyone', color: '#44ff44' };
+        if (setting === 'Friends & faction') return { label: 'Friends/Fac', color: '#f0a500' };
+        if (setting === 'No one') return { label: 'No one', color: '#ff4444' };
+        return { label: '--', color: '#666' };
+    }
+
+    function reviveBadge(m) {
+        var id = memberId(m);
+        var entry = id ? reviveCache[String(id)] : null;
+        var r = entry ? reviveLabel(entry.revive_setting) : reviveLabel(null);
+        return badge(r.label, r.color);
+    }
+
+    function injectReviveControls() {
+        if (document.getElementById('ssg-revive-controls')) { return; }
+        var target = document.querySelector('.members-list');
+        if (!target) { return; }
+        var apiKey = reviveLoad('api_key');
+        var bar = document.createElement('div');
+        bar.id = 'ssg-revive-controls';
+        bar.style.cssText = "display:flex;align-items:center;gap:10px;padding:6px 0;margin-bottom:6px;font-family:sans-serif;font-size:12px;";
+
+        var refreshBtn = document.createElement('button');
+        refreshBtn.id = 'ssg-revive-refresh';
+        refreshBtn.innerText = '\u8635 Refresh Revive Data';
+        refreshBtn.style.cssText = "padding:4px 10px;cursor:pointer;background:#222;color:#fff;border:1px solid #444;border-radius:4px;font-size:12px;";
+        refreshBtn.onclick = fetchReviveSettings;
+
+        var keyLink = document.createElement('a');
+        keyLink.id = 'ssg-revive-key';
+        keyLink.href = '#';
+        keyLink.innerText = apiKey ? 'Update Revive Key' : '⚠️ Set Revive Key';
+        keyLink.style.cssText = "color:#666;font-size:11px;text-decoration:underline;";
+        keyLink.onclick = function (e) {
+            e.preventDefault();
+            var k = prompt("Enter faction API key:", apiKey);
+            if (k) {
+                reviveSave('api_key', k);
+                apiKey = k;
+                keyLink.innerText = 'Update Revive Key';
+                fetchReviveSettings();
+            }
+        };
+
+        var statusEl = document.createElement('span');
+        statusEl.id = 'ssg-revive-status';
+        statusEl.style.cssText = "color:#888;font-size:11px;";
+        statusEl.innerText = Object.keys(reviveCache).length > 0
+            ? Object.keys(reviveCache).length + ' cached'
+            : '';
+
+        bar.appendChild(refreshBtn);
+        bar.appendChild(keyLink);
+        bar.appendChild(statusEl);
+        target.insertAdjacentElement('beforebegin', bar);
+    }
+
+    function setReviveStatus(msg) {
+        var el = document.getElementById('ssg-revive-status');
+        if (el) { el.innerText = msg; }
+    }
+
+    function fetchReviveSettings() {
+        var apiKey = reviveLoad('api_key');
+        if (!apiKey) {
+            setReviveStatus('⚠️ No revive key set!');
+            return;
+        }
+        reviveCache = {};
+        reviveSave('cache', '{}');
+        setReviveStatus('Fetching...');
+
+        GM_xmlhttpRequest({
+            method: "GET",
+            url: "https://api.torn.com/v2/faction/members?key=" + apiKey,
+            onload: function (res) {
+                try {
+                    var data = JSON.parse(res.responseText);
+                    if (data.error) {
+                        setReviveStatus('API Error ' + data.error.code + ': ' + data.error.error);
+                        return;
+                    }
+                    var members = data.members || [];
+                    var memberArray = Array.isArray(members) ? members : Object.values(members);
+                    memberArray.forEach(function (member) {
+                        var id = String(member.id);
+                        reviveCache[id] = {
+                            name: member.name,
+                            revive_setting: member.revive_setting !== undefined ? member.revive_setting : null
+                        };
+                    });
+                    reviveSave('cache', JSON.stringify(reviveCache));
+                    setReviveStatus('Loaded ' + memberArray.length + ' members');
+                    render();
+                } catch (e) {
+                    setReviveStatus('Parse error');
+                    console.error("[SSG PDA WAR] Revive parse error:", e);
+                }
+            },
+            onerror: function (err) {
+                setReviveStatus('Request failed');
+                console.error("[SSG PDA WAR] Revive request error:", err);
+            }
+        });
+    }
+
+    (function () {
+        var cached = reviveLoad('cache');
+        if (cached) { try { reviveCache = JSON.parse(cached); } catch (e) { reviveCache = {}; } }
+    })();
 
     // ─── RENDER ───────────────────────────────────────────────────────────────
     var observer = null;
-    var VERSION = '1.2.9';
+    var VERSION = '1.3.0';
     var CELL_WIDTH = 190; // px, width of the new Cooldowns column
     var INLINE_STYLE = 'display:inline-flex;flex-wrap:wrap;gap:3px;margin-left:4px;font-size:10px;font-weight:600;line-height:14px;vertical-align:middle;';
     var CELL_INNER_STYLE = 'display:flex;flex-wrap:wrap;gap:3px;align-items:center;font-size:10px;font-weight:600;line-height:14px;';
@@ -584,16 +753,12 @@
 
         log('decorated', decorated, 'noData', noData, 'noRow', noRow, 'noStatus', noStatus, 'headers', headers);
 
+        // Only show banner when we actually decorated members (war info populated).
+        // On landing/profile pages with no member table, stay silent.
         if (decorated > 0) {
             showBanner('SSG PDA WAR v' + VERSION + ': ' + decorated + ' members decorated', '#2ecc71');
-        } else if (state.members.length > 0) {
-            showBanner('SSG PDA WAR v' + VERSION + ': 0 decorated. noData=' + noData + ' noRow=' + noRow +
-                ' noStatus=' + noStatus + ' hdr=' + headers +
-                ' keys=' + Object.keys(state.members[0]).slice(0, 8).join(','), '#e67e22');
-        } else if (!dataLoaded) {
-            showBanner('SSG PDA WAR v' + VERSION + ': Waiting for member data…', '#2d3748');
         } else {
-            showBanner('SSG PDA WAR v' + VERSION + ': ' + (lastFetchInfo || 'No member data from server'), '#ff4444');
+            hideBanner();
         }
 
         // Discard mutations we caused ourselves so we don't re-trigger render
@@ -667,13 +832,12 @@
         log('Detected page type:', state.pageType);
 
         ensureRekeyButton();
-        showBanner('SSG PDA WAR v1.2.9: Script loaded (' + state.pageType + ')', '#2d3748');
-
 
         if (!(await register())) return;
         checkVersion();
         startObserver();
         window.addEventListener('hashchange', function () { render(); });
+        fetchReviveSettings();
         await fetchMembers();
         setInterval(fetchMembers, CONFIG.pollInterval);
     }
