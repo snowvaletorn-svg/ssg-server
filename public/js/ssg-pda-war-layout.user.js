@@ -302,7 +302,9 @@
             if (id) byId[String(id)] = m;
         });
 
-        var useColumn = state.pageType === 'info';
+        var compact = isCompact();
+        var useColumn = state.pageType === 'info' && !compact;
+        if (compact) removeColumn(); // clears the column if one was added earlier
         var headers = useColumn ? ensureHeaders() : 0;
         var decorated = 0, noData = 0, noRow = 0, noStatus = 0;
 
@@ -335,9 +337,9 @@
                 var box = link.nextElementSibling;
                 if (box && !box.classList.contains('ssg-pda-badges')) box = null;
                 if (!box) {
-                    box = document.createElement('span');
+                    box = document.createElement(compact ? 'div' : 'span');
                     box.className = 'ssg-pda-badges';
-                    box.style.cssText = INLINE_STYLE;
+                    box.style.cssText = compact ? COMPACT_STYLE : INLINE_STYLE;
                     link.insertAdjacentElement('afterend', box);
                 }
                 if (box.dataset.ssg !== html) {
