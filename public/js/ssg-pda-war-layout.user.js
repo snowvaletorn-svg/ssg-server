@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name SSG War Layout PDA
 // @namespace https://ssg-server.onrender.com
-// @version 1.2.4
+// @version 1.2.5
 // @description War and faction info page member status + cooldown icons - PDA friendly
 // @author SSG Team
 // @license MIT
@@ -265,7 +265,7 @@
 
     // ─── RENDER ───────────────────────────────────────────────────────────────
     var observer = null;
-    var VERSION = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.1.18';
+    var VERSION = '1.2.5';
     var CELL_WIDTH = 190; // px, width of the new Cooldowns column
     var INLINE_STYLE = 'display:inline-flex;flex-wrap:wrap;gap:3px;margin-left:4px;font-size:10px;font-weight:600;line-height:14px;vertical-align:middle;';
     var CELL_INNER_STYLE = 'display:flex;flex-wrap:wrap;gap:3px;align-items:center;font-size:10px;font-weight:600;line-height:14px;';
@@ -289,15 +289,10 @@
         return n >= 4 ? el : null;
     }
 
-    // Removes badge strips that are no longer directly under their own member's row
-    // (happens after Torn re-sorts the table)
+    // Removes old-style strips that were inserted between rows
     function pruneStrips() {
-        document.querySelectorAll('.ssg-pda-badges[data-xid]').forEach(function (s) {
-            var prev = s.previousElementSibling;
-            var l = prev && prev.querySelector('a[href*="profiles.php"]');
-            var m = l && (l.getAttribute('href') || '').match(/[?&]XID=(\d+)/i);
-            if (!m || m[1] !== s.dataset.xid) s.remove();
-        });
+        if (state.pageType !== 'info') return;
+        document.querySelectorAll('.ssg-pda-badges:not(.ssg-in-row)').forEach(function (s) { s.remove(); });
     }
 
     function memberId(m) {
@@ -346,10 +341,11 @@
     }
 
     function render() {
+        if (!onTargetTab()) { clearAll(); return; }
+        pruneStrips();
+
         var byId = {};
         state.members.forEach(function (m) {
-            if (!onTargetTab()) { clearAll(); return; }
-            pruneStrips();
             var id = memberId(m);
             if (id) byId[String(id)] = m;
         });
@@ -388,21 +384,38 @@
                 }
                 decorated++;
             } else {
-                // War page etc.: small inline badges after the name
-                // On narrow info pages, put the badges in a strip after the whole row,
-                // so the row's fixed height / overflow can't clip them
                 var rowEl = (compact && state.pageType === 'info') ? memberRow : null;
-                var anchor = rowEl || link;
-                var box = anchor.nextElementSibling;
+                var html2 = html;
+                if (rowEl) {
+                    // Strip lives INSIDE the row, so sorting moves it with the row
+                    var strip = rowEl.querySelector(':scope > .ssg-in-row');
+                    if (!strip) {
+                        strip = document.createElement('div');
+                        strip.className = 'ssg-pda-badges ssg-in-row';
+                        strip.style.cssText = COMPACT_STYLE + 'padding:2px 6px;box-sizing:border-box;';
+                        rowEl.appendChild(strip);
+                    }
+                    rowEl.style.flexWrap = 'wrap';
+                    rowEl.style.height = 'auto';
+                    rowEl.style.overflow = 'visible';
+                    // Always rewrite from this row's current member (fixes stale data after a sort)
+                    if (strip.dataset.xid !== match[1] || strip.dataset.ssg !== html2) {
+                        strip.dataset.xid = match[1];
+                        strip.dataset.ssg = html2;
+                        strip.innerHTML = html2;
+                    }
+                    decorated++;
+                    return;
+                }
+                // War page: inline after the name
+                var box = link.nextElementSibling;
                 if (box && !box.classList.contains('ssg-pda-badges')) box = null;
                 if (!box) {
                     box = document.createElement(compact ? 'div' : 'span');
                     box.className = 'ssg-pda-badges';
-                    box.style.cssText = compact ? COMPACT_STYLE + 'padding:2px 6px;' : INLINE_STYLE;
-                    anchor.insertAdjacentElement('afterend', box);
+                    box.style.cssText = compact ? COMPACT_STYLE : INLINE_STYLE;
+                    link.insertAdjacentElement('afterend', box);
                 }
-                if (rowEl) box.dataset.xid = match[1];
-                
                 if (box.dataset.ssg !== html) {
                     box.dataset.ssg = html;
                     box.innerHTML = html;
