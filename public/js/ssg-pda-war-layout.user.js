@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name SSG War Layout PDA
 // @namespace https://ssg-server.onrender.com
-// @version 1.1.15
+// @version 1.1.16
 // @description War and faction info page member status + cooldown icons - PDA friendly
 // @author SSG Team
 // @license MIT
@@ -63,7 +63,7 @@
     var CONFIG = {
         serverUrl: localStorage.getItem('pda_war_server_url') || 'https://ssg-server.onrender.com',
         factionId: 53272,
-        pollInterval: 5000
+        pollInterval: 60000
     };
 
     var state = { token: null, factionId: null, members: [], pageType: null };
@@ -93,7 +93,9 @@
         // Include the status and reply in errors so failures can be diagnosed
         var parse = function (r) {
             try { return JSON.parse(r.responseText); } catch (e) {
-                throw new Error('HTTP ' + r.status + ' from ' + url + ': ' + String(r.responseText).slice(0, 120));
+                var body = String(r.responseText || '');
+                var hint = /^\s*<(!doctype|html)/i.test(body) ? ' (got an HTML page, probably a login redirect)' : '';
+                throw new Error('HTTP ' + r.status + hint + ' from ' + url + ': ' + body.slice(0, 120));
             }
         };
 
@@ -124,7 +126,7 @@
         if (load('token') && load('player_id')) {
             state.token = load('token');
             state.factionId = CONFIG.factionId;
-            showBanner('SSG PDA WAR v1.1.15: Token cached, registered', '#2ecc71');
+            showBanner('SSG PDA WAR v1.1.16: Token cached, registered', '#2ecc71');
             return true;
         }
 
@@ -145,7 +147,7 @@
                 save('player_id', result.playerId);
                 save('player_name', result.playerName);
                 save('faction_id', CONFIG.factionId);
-                showBanner('SSG PDA WAR v1.1.15: Registered OK', '#2ecc71');
+                showBanner('SSG PDA WAR v1.1.16: Registered OK', '#2ecc71');
                 return true;
             }
             alert('Registration failed: ' + (result.error || 'Unknown error'));
@@ -207,7 +209,7 @@
 
     // ─── RENDER ───────────────────────────────────────────────────────────────
     var observer = null;
-    var VERSION = '1.1.15';
+    var VERSION = '1.1.16';
     var CELL_WIDTH = 190; // px, width of the new Cooldowns column
     var INLINE_STYLE = 'display:inline-flex;flex-wrap:wrap;gap:3px;margin-left:4px;font-size:10px;font-weight:600;line-height:14px;vertical-align:middle;';
     var CELL_INNER_STYLE = 'display:flex;flex-wrap:wrap;gap:3px;align-items:center;font-size:10px;font-weight:600;line-height:14px;';
@@ -348,9 +350,16 @@
                 state.members = result.members;
                 lastFetchInfo = null;
             } else {
-                lastFetchInfo = path + ': ' + (result && result.error
-                    ? 'server says "' + result.error + '"'
-                    : 'no members (keys: ' + Object.keys(result || {}).join(',') + ')');
+                if (result && result.error === 'Unauthorized') {
+                    // Old/expired token: clear it so the next page load re-registers
+                    save('token', ''); save('player_id', '');
+                    state.token = null;
+                    lastFetchInfo = 'Session expired. Reload the page to re-register.';
+                } else {
+                    lastFetchInfo = path + ': ' + (result && result.error
+                        ? 'server says "' + result.error + '"'
+                        : 'no members (keys: ' + Object.keys(result || {}).join(',') + ')');
+                }
             }
         } catch (err) {
             lastFetchInfo = 'Fetch error: ' + (err && err.message ? err.message : err);
@@ -366,7 +375,7 @@
         state.pageType = detectPageType();
         log('Detected page type:', state.pageType);
 
-        showBanner('SSG PDA WAR v1.1.15: Script loaded (' + state.pageType + ')', '#2d3748');
+        showBanner('SSG PDA WAR v1.1.16: Script loaded (' + state.pageType + ')', '#2d3748');
 
         if (!(await register())) return;
         startObserver();

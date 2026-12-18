@@ -627,6 +627,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 app.use('/api/', apiLimiter);
 app.use('/api/login', loginLimiter);
+app.use('/api/pda/register', loginLimiter);
 app.use('/api/torn/bank-rates', bankRatesLimiter);
 
 // ---- SESSION ------------------------------------------------------------------
@@ -719,6 +720,82 @@ const isFactionMember = (req, res, next) => {
     return res.status(403).json({ error: 'This feature is only available to faction members.' });
   }
   next();
+};
+
+// ---- PDA TOKEN AUTH ------------------------------------------------------------
+const crypto = require('crypto');
+const PDA_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+
+function pdaSigningKey() {
+  return crypto.createHmac('sha256', process.env.SESSION_SECRET).update('pda-token-v2').digest();
+}
+
+// Signed token: contains only playerId + expiry, never the API key
+function signPdaToken(playerId) {
+  const payload = Buffer.from(JSON.stringify({
+    p: Number(playerId),
+    e: Date.now() + PDA_TOKEN_TTL_MS
+  })).toString('base64url');
+  const sig = crypto.createHmac('sha256', pdaSigningKey()).update(payload).digest('base64url');
+  return `pda2.${payload}.${sig}`;
+}
+
+// Returns the playerId if the token is valid and unexpired, otherwise null
+function verifyPdaToken(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3 || parts[0] !== 'pda2') return null;
+  const expected = crypto.createHmac('sha256', pdaSigningKey()).update(parts[1]).digest();
+  let given;
+  try { given = Buffer.from(parts[2], 'base64url'); } catch { return null; }
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return null;
+  try {
+    const d = JSON.parse(Buffer.from(parts[1], 'base64url').toString());
+    if (!d.p || !d.e || d.e < Date.now()) return null;
+    return d.p;
+  } catch { return null; }
+}
+
+// Cached "is this player currently in SSG" check (5 min), so tokens stop
+// working shortly after someone leaves the faction
+async function isFactionMemberCached(playerId) {
+  try {
+    const key = 'faction-member-ids';
+    let ids = getCached(key);
+    if (!ids) {
+      ids = await deduplicateRequest(key, async () => {
+        const factionKey = await getFactionApiKey();
+        if (!factionKey) return null;
+        const r = await axios.get(
+          `https://api.torn.com/v2/faction/members?key=${encodeURIComponent(factionKey.trim())}`,
+          { timeout: 10000 }
+        );
+        if (r.data.error) return null;
+        const list = Array.isArray(r.data.members) ? r.data.members : Object.values(r.data.members || {});
+        const set = new Set(list.map(m => Number(m.id)));
+        setCached(key, set, CACHE_TTL.FACTION_MEMBERS);
+        return set;
+      });
+    }
+    return !!ids && ids.has(Number(playerId));
+  } catch (err) {
+    console.error('[PDA auth] membership check failed:', err.message);
+    return false;
+  }
+}
+
+// Accepts a normal website session OR a valid PDA Bearer token.
+// Returns JSON 401 (not a login redirect) so scripts get a readable error.
+const isAuthenticatedOrPda = async (req, res, next) => {
+  if (req.session && req.session.userId) return next();
+  const h = req.headers.authorization || '';
+  if (h.startsWith('Bearer ')) {
+    const playerId = verifyPdaToken(h.slice(7));
+    if (playerId && await isFactionMemberCached(playerId)) {
+      req.pdaPlayerId = playerId;
+      return next();
+    }
+  }
+  return res.status(401).json({ error: 'Unauthorized' });
 };
 
 // ---- UTILITY LOANING PERMISSION ------------------------------------------------
@@ -936,7 +1013,7 @@ app.get('/', async (req, res) => {
             'Team Strategy II': 'Strategy',
             'Team Strategy III': 'Strategy',
             'Team Strength': 'Strength',
-            'Murder Child' : 'Strength',
+            'Murder Child': 'Strength',
             'Team Growth': 'Growth',
             'Recruit': 'Growth'
           };
@@ -1729,19 +1806,19 @@ app.get('/api/torn/user', isAuthenticated, async (req, res) => {
       // Battlestats data is at the top level of the response, with _modifier fields containing the percentage boost
       const bs = battlestatsRes.data;
       const ps = tornRes.data.personalstats;
-      
+
       // The battlestats API returns modifier percentages in the _modifier fields (e.g. strength_modifier: 20 = 20%)
       const strengthMod = parseFloat(bs.strength_modifier) || 0;
       const defenseMod = parseFloat(bs.defense_modifier) || 0;
       const speedMod = parseFloat(bs.speed_modifier) || 0;
       const dexterityMod = parseFloat(bs.dexterity_modifier) || 0;
-      
+
       const effectiveStrength = (ps.strength || 0) * (1 + strengthMod / 100);
       const effectiveDefense = (ps.defense || 0) * (1 + defenseMod / 100);
       const effectiveSpeed = (ps.speed || 0) * (1 + speedMod / 100);
       const effectiveDexterity = (ps.dexterity || 0) * (1 + dexterityMod / 100);
       const effectiveTotal = effectiveStrength + effectiveDefense + effectiveSpeed + effectiveDexterity;
-      
+
       tornRes.data.effectiveStats = {
         strength: Math.round(effectiveStrength),
         defense: Math.round(effectiveDefense),
@@ -1886,8 +1963,10 @@ app.get('/api/user/stat-goals', isAuthenticated, async (req, res) => {
       .lean();
 
     const currentStats = latest
-      ? { strength: latest.strength, defense: latest.defense, speed: latest.speed,
-          dexterity: latest.dexterity, totalStats: latest.totalStats }
+      ? {
+        strength: latest.strength, defense: latest.defense, speed: latest.speed,
+        dexterity: latest.dexterity, totalStats: latest.totalStats
+      }
       : null;
 
     // Growth rates from recent history (last 12 snapshots is plenty).
@@ -2262,7 +2341,7 @@ app.get('/api/faction/member-skills', isAuthenticated, isFactionMember, async (r
           // The API returns skills as an array of objects, e.g.:
           // { "skills": [ { "name": "Bootlegging", "level": 25.75 }, ... ] }
           const skillsArray = skillsRes.data.skills || [];
-          
+
           // Build a lookup map from the array: name -> level
           const skillMap = {};
           if (Array.isArray(skillsArray)) {
@@ -2274,7 +2353,7 @@ app.get('/api/faction/member-skills', isAuthenticated, isFactionMember, async (r
               }
             });
           }
-          
+
           const extracted = {};
           SKILL_KEYS.forEach(key => {
             extracted[key] = skillMap[key] || 0;
@@ -2378,28 +2457,22 @@ app.get('/js/ssg-pda-war-layout.user.js', (req, res) => {
 app.post('/api/pda/register', async (req, res) => {
   try {
     const { apiKey } = req.body || {};
-
     if (!apiKey || !apiKey.trim()) {
       return res.json({ success: false, error: 'API key is required' });
     }
-
-    // Validate the Torn API key using the same helper as the dashboard
     const check = await validateTornApiKey(apiKey.trim());
-
     if (!check.valid) {
       return res.json({ success: false, error: check.error || 'Invalid API key' });
     }
-
-    // Key is valid - create a session token
-    const token = 'pda_' + btoa(apiKey.trim() + '|' + check.playerId);
-    
+    if (!(await isFactionMemberCached(check.playerId))) {
+      return res.json({ success: false, error: 'You are not a current member of SSG.' });
+    }
     return res.json({
       success: true,
-      token: token,
+      token: signPdaToken(check.playerId),
       playerId: check.playerId,
       playerName: check.name
     });
-
   } catch (err) {
     console.error('[PDA Register] Error:', err.message);
     return res.json({ success: false, error: err.message || 'Registration failed' });
@@ -2653,7 +2726,7 @@ app.get('/api/torn/wars-debug', isAuthenticated, isFactionMember, async (req, re
 });
 
 // ---- API: War hits tracking ----------------------------------------------------
-app.get('/api/torn/wars', isAuthenticated, isFactionMember, async (req, res) => {
+app.get('/api/torn/wars', isAuthenticatedOrPda, isFactionMember, async (req, res) => {
   try {
     const factionKey = await getFactionApiKey();
     if (!factionKey) return res.status(400).json({ error: 'No faction API key configured.' });
@@ -3075,7 +3148,7 @@ app.get('/api/war/enemy-stats', isAuthenticated, isFactionMember, async (req, re
         // Tally in-war hits landed by the enemy faction on SSG (the attacker
         // gains the respect, matching how "my team" hits are counted).
         if (attack.attacker?.faction?.id === enemyFactionId &&
-            attack.defender?.faction?.id === SSG_FACTION_ID) {
+          attack.defender?.faction?.id === SSG_FACTION_ID) {
           const atkId = attack.attacker.id;
           if (atkId) {
             if (!enemyHitCounts[atkId]) enemyHitCounts[atkId] = { hits: 0, assists: 0, respect: 0 };
@@ -3532,13 +3605,13 @@ app.get('/api/war/target-comparison', isAuthenticated, isOwnership, async (req, 
       const name = stats.name || attackName || `Player ${id}`;
       // FFScouter may return bs_estimate, bss_estimate, total_stats, or similar fields
       // Try multiple possible field names for the battle stats estimate
-      const totalStats = 
-        stats.bs_estimate ?? 
-        stats.bss_estimate ?? 
-        stats.total_stats ?? 
-        stats.bs ?? 
-        stats.totalBs ?? 
-        stats.estimated_stats ?? 
+      const totalStats =
+        stats.bs_estimate ??
+        stats.bss_estimate ??
+        stats.total_stats ??
+        stats.bs ??
+        stats.totalBs ??
+        stats.estimated_stats ??
         0;
       return {
         id: parseInt(id),
@@ -3549,9 +3622,9 @@ app.get('/api/war/target-comparison', isAuthenticated, isOwnership, async (req, 
 
     // Sort members by position, enemies by stats (descending)
     const positionOrder = {
-    'Leader': 0, 'Co-leader': 1, 'Matriarch': 2, 'Leadership': 3, 'Warlord': 4,
-    'Team Strategy I': 5, 'Team Strategy II': 6, 'Team Strategy III': 7, 'Team Strength': 8, 'Murder Child': 9, 'Team Growth': 10, 'Recruit': 11
-  };
+      'Leader': 0, 'Co-leader': 1, 'Matriarch': 2, 'Leadership': 3, 'Warlord': 4,
+      'Team Strategy I': 5, 'Team Strategy II': 6, 'Team Strategy III': 7, 'Team Strength': 8, 'Murder Child': 9, 'Team Growth': 10, 'Recruit': 11
+    };
 
     ssgMembers.sort((a, b) => {
       const aO = positionOrder[a.position] ?? 99;
@@ -3672,7 +3745,7 @@ app.get('/api/war/target-comparison', isAuthenticated, isOwnership, async (req, 
       vicodinMatrix,
       enemyMembers
     });
-    
+
     // Log email result for visibility
     if (emailResult?.email?.success) {
       console.log(`[WarComparison] ✅ Email sent successfully to ${emailResult.email.id ? 'ID: ' + emailResult.email.id : 'leadership team'}`);
@@ -3757,8 +3830,11 @@ app.get('/api/admin/member-stats', isAuthenticated, isLeadershipOrOwnership, asy
 });
 
 // ---- API: War member overview --------------------------------------------------
-app.get('/api/war/member-overview', isAuthenticated, isFactionMember, async (req, res) => {
+app.get('/api/war/member-overview', isAuthenticatedOrPda, isFactionMember, async (req, res) => {
   try {
+    const cached = getCached('war-member-overview');
+    if (cached) return res.json(cached);
+
     const factionKey = await getFactionApiKey();
     if (!factionKey) return res.status(400).json({ error: 'No faction API key configured.' });
 
@@ -3817,9 +3893,11 @@ app.get('/api/war/member-overview', isAuthenticated, isFactionMember, async (req
       })
     );
 
-    res.json({
+    const payload = {
       members: enrichResults.filter(r => r.status === 'fulfilled' && r.value !== null).map(r => r.value)
-    });
+    };
+    setCached('war-member-overview', payload, 60 * 1000);
+    res.json(payload);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -4129,33 +4207,33 @@ app.get('/api/admin/drug-inventory', isAuthenticated, isLeadershipOrOwnership, a
 // (e.g. Hand Drill), so classification is keyed by crime name, NOT only by item.
 // Quantities (e.g. "2 x Jemmy") are collapsed â-” we only need the canonical name.
 const OC_ITEM_ROLES = {
-  'First Aid and Abet':    { tools: ['Lockpicks'],                          materials: ['Shaving Foam'] },
-  'Mob Mentality':         { tools: ['Jemmy'],                              materials: [] },
-  'Pet Project':           { tools: ['Net', 'Lockpicks'],                   materials: ['Dog Treats'] },
-  'Thou Shalt Not Steal':  { tools: ['Lockpicks', 'Cassock'],               materials: ['Cell Phone'] },
-  'Cash Me If You Can':    { tools: [],                                     materials: ['ID Badge', 'ATM Key'] },
-  'Best of the Lot':       { tools: ['Lockpicks', 'Police Badge'],          materials: [] },
-  'Smoke and Wing Mirrors':{ tools: ['DSLR Camera', 'RF Detector'],         materials: [] },
-  'Market Forces':         { tools: [],                                     materials: ['Gasoline'] },
-  'Gaslight the Way':      { tools: ['Construction Helmet'],                materials: ['ID Badge'] },
-  'Snow Blind':            { tools: [],                                     materials: ['PCP'] },
-  'Plucking the Lotus Petal': { tools: [],                                  materials: ['Blank Casino Chips'] },
-  'Stage Fright':          { tools: ['Binoculars'],                         materials: [] },
-  'Guardian Angels':       { tools: [],                                     materials: ['Hand Drill'] },
-  'Honey Trap':            { tools: ['Billfold'],                           materials: [] },
-  'Counter Offer':         { tools: ['Wire Cutters', 'Lockpicks'],          materials: ['Zip Ties', 'Polymorphic Virus'] },
-  'No Reserve':            { tools: ['Bolt Cutters'],                       materials: ['Spray Paint', 'Chloroform'] },
-  'Bidding War':           { tools: ['Jemmy', 'Dental Mirror'],             materials: ['C4 Explosive', 'Flash Grenade'] },
-  'Leave No Trace':        { tools: ['Police Badge'],                       materials: [] },
-  'Dish It Out':           { tools: ['Bolt Cutters', 'Wire Cutters'],       materials: ['Thermite', 'Ipecac Syrup'] },
-  'Sneaky Git Grab':       { tools: ['Wireless Dongle'],                    materials: ['Tunneling Virus'] },
-  'Blast from the Past':   { tools: ['Core Drill'],                         materials: ['Zip Ties', 'Shaped Charge', 'Firewalk Virus'] },
+  'First Aid and Abet': { tools: ['Lockpicks'], materials: ['Shaving Foam'] },
+  'Mob Mentality': { tools: ['Jemmy'], materials: [] },
+  'Pet Project': { tools: ['Net', 'Lockpicks'], materials: ['Dog Treats'] },
+  'Thou Shalt Not Steal': { tools: ['Lockpicks', 'Cassock'], materials: ['Cell Phone'] },
+  'Cash Me If You Can': { tools: [], materials: ['ID Badge', 'ATM Key'] },
+  'Best of the Lot': { tools: ['Lockpicks', 'Police Badge'], materials: [] },
+  'Smoke and Wing Mirrors': { tools: ['DSLR Camera', 'RF Detector'], materials: [] },
+  'Market Forces': { tools: [], materials: ['Gasoline'] },
+  'Gaslight the Way': { tools: ['Construction Helmet'], materials: ['ID Badge'] },
+  'Snow Blind': { tools: [], materials: ['PCP'] },
+  'Plucking the Lotus Petal': { tools: [], materials: ['Blank Casino Chips'] },
+  'Stage Fright': { tools: ['Binoculars'], materials: [] },
+  'Guardian Angels': { tools: [], materials: ['Hand Drill'] },
+  'Honey Trap': { tools: ['Billfold'], materials: [] },
+  'Counter Offer': { tools: ['Wire Cutters', 'Lockpicks'], materials: ['Zip Ties', 'Polymorphic Virus'] },
+  'No Reserve': { tools: ['Bolt Cutters'], materials: ['Spray Paint', 'Chloroform'] },
+  'Bidding War': { tools: ['Jemmy', 'Dental Mirror'], materials: ['C4 Explosive', 'Flash Grenade'] },
+  'Leave No Trace': { tools: ['Police Badge'], materials: [] },
+  'Dish It Out': { tools: ['Bolt Cutters', 'Wire Cutters'], materials: ['Thermite', 'Ipecac Syrup'] },
+  'Sneaky Git Grab': { tools: ['Wireless Dongle'], materials: ['Tunneling Virus'] },
+  'Blast from the Past': { tools: ['Core Drill'], materials: ['Zip Ties', 'Shaped Charge', 'Firewalk Virus'] },
   'Window of Opportunity': { tools: ['Wire Cutters', 'Ladder', 'Angle Grinder'], materials: ['Razor Wire', 'Floor Cleaner'] },
-  'Break the Bank':        { tools: ['Hand Drill'],                         materials: ['Zip Ties'] },
-  'Stacking the Deck':     { tools: ['Jemmy'],                              materials: ['Smoke Grenade', 'ID Badge', 'Stealth Virus'] },
-  'Manifest Cruelty':      { tools: ['Cigar Cutter', 'Car Battery'],        materials: ['Zip Ties', 'Stealth Virus'] },
-  'Ace in the Hole':       { tools: [],                                     materials: ['ID Badge'] },
-  'Gone Fission':          { tools: ['DSLR Camera', 'Cut-Throat Razor'],    materials: ['Zip Ties', 'Thermite', 'C4 Explosive'] }
+  'Break the Bank': { tools: ['Hand Drill'], materials: ['Zip Ties'] },
+  'Stacking the Deck': { tools: ['Jemmy'], materials: ['Smoke Grenade', 'ID Badge', 'Stealth Virus'] },
+  'Manifest Cruelty': { tools: ['Cigar Cutter', 'Car Battery'], materials: ['Zip Ties', 'Stealth Virus'] },
+  'Ace in the Hole': { tools: [], materials: ['ID Badge'] },
+  'Gone Fission': { tools: ['DSLR Camera', 'Cut-Throat Razor'], materials: ['Zip Ties', 'Thermite', 'C4 Explosive'] }
 };
 
 // Normalize an item name for matching (case/punctuation/whitespace insensitive)
@@ -4191,7 +4269,7 @@ function isCrimeItemType(crimeName, itemName, column) {
 // item itself is unrelated to that OC and should be reported as "No OC".
 function isCrimeItem(crimeName, itemName) {
   return isCrimeItemType(crimeName, itemName, 'tools') ||
-         isCrimeItemType(crimeName, itemName, 'materials');
+    isCrimeItemType(crimeName, itemName, 'materials');
 }
 // ---- API: Faction Loans (Armor & Weapons) --------------------------------------
 app.get('/api/admin/faction-loans', isAuthenticated, isLeadershipOrOwnership, async (req, res) => {
@@ -4439,7 +4517,7 @@ app.get('/api/admin/utilities-inventory', isAuthenticated, isLeadershipOrOwnersh
     } catch (err) {
       console.error('Utilities tab: OC refresh error (non-fatal):', err.message);
     }
-// Load the most recent tracked crime for each loaned player
+    // Load the most recent tracked crime for each loaned player
     const playerCrimeMap = {};
     for (const playerId of [...playerIds]) {
       try {
@@ -4589,19 +4667,19 @@ async function fetchArmoryV1({ selection, dataKey, label }, key) {
 function extractArmoryItems(raw, dataKey) {
   // If the entire response is an array, return it directly
   if (Array.isArray(raw)) return raw;
-  
+
   // Try to get items using the provided dataKey (e.g., 'utilities', 'loot', 'armor')
   if (dataKey && Array.isArray(raw?.[dataKey])) return raw[dataKey];
-  
+
   // Fallback: try common property names where items might be stored
   const possibleKeys = [dataKey, 'items', 'armoryItems', 'data'];
   for (const key of possibleKeys) {
     if (Array.isArray(raw?.[key])) return raw[key];
   }
-  
+
   // Final fallback: check for items at top level
   if (Array.isArray(raw?.items)) return raw.items;
-  
+
   return [];
 }
 
@@ -5290,8 +5368,8 @@ app.get('/api/my-day', isAuthenticated, isFactionMember, async (req, res) => {
       energy: null,
       nerve: null,
       activeOc: null,
-             ocItemNeeded: null,
-       ocItemHave: null,
+      ocItemNeeded: null,
+      ocItemHave: null,
       ocItemChannelLink: null,
       war: null,
       hasApiKey: !!dbUser?.tornApiKey,
@@ -5302,40 +5380,40 @@ app.get('/api/my-day', isAuthenticated, isFactionMember, async (req, res) => {
       loanedItems: []
     };
 
-                          // 1. Fetch user bars (nerve, energy) if they have an API key
+    // 1. Fetch user bars (nerve, energy) if they have an API key
     let playerItems = [];
     if (dbUser?.tornApiKey) {
       const myDayKey = decryptOrRaw(dbUser.tornApiKey);
       try {
-          const tornRes = await axios.get(
-            `https://api.torn.com/user/?selections=bars&key=${encodeURIComponent(myDayKey)}`,
-            { timeout: 10000 }
-          );
-          if (!tornRes.data.error) {
-            result.energy = tornRes.data.energy || null;
-            result.nerve = tornRes.data.nerve || null;
-          }
-        } catch (err) {
-          console.error('My Day: Error fetching user bars:', err.message);
+        const tornRes = await axios.get(
+          `https://api.torn.com/user/?selections=bars&key=${encodeURIComponent(myDayKey)}`,
+          { timeout: 10000 }
+        );
+        if (!tornRes.data.error) {
+          result.energy = tornRes.data.energy || null;
+          result.nerve = tornRes.data.nerve || null;
         }
-        // 1b. Separately fetch player inventory items (non-fatal if this fails)
-        try {
-          const itemsRes = await axios.get(
-            `https://api.torn.com/user/?selections=items&key=${encodeURIComponent(myDayKey)}`,
-            { timeout: 10000 }
-          );
-          if (!itemsRes.data.error && itemsRes.data.items) {
-            if (Array.isArray(itemsRes.data.items)) {
-              playerItems = itemsRes.data.items.filter(i => (i.quantity || 0) > 0);
-            } else if (typeof itemsRes.data.items === 'object') {
-              playerItems = Object.entries(itemsRes.data.items)
-                .filter(([, q]) => (q || 0) > 0)
-                .map(([id]) => ({ id: parseInt(id) }));
-            }
+      } catch (err) {
+        console.error('My Day: Error fetching user bars:', err.message);
+      }
+      // 1b. Separately fetch player inventory items (non-fatal if this fails)
+      try {
+        const itemsRes = await axios.get(
+          `https://api.torn.com/user/?selections=items&key=${encodeURIComponent(myDayKey)}`,
+          { timeout: 10000 }
+        );
+        if (!itemsRes.data.error && itemsRes.data.items) {
+          if (Array.isArray(itemsRes.data.items)) {
+            playerItems = itemsRes.data.items.filter(i => (i.quantity || 0) > 0);
+          } else if (typeof itemsRes.data.items === 'object') {
+            playerItems = Object.entries(itemsRes.data.items)
+              .filter(([, q]) => (q || 0) > 0)
+              .map(([id]) => ({ id: parseInt(id) }));
           }
-        } catch (err) {
-          console.error('My Day: Error fetching user items:', err.message);
         }
+      } catch (err) {
+        console.error('My Day: Error fetching user items:', err.message);
+      }
     }
 
     // 2. Check for active OC participation
@@ -5559,22 +5637,20 @@ app.get('/api/my-day', isAuthenticated, isFactionMember, async (req, res) => {
       console.error('My Day: Error loading loaned utilities items:', err.message);
     }
 
-    
-      // Key health alert â-” only populated (non-null) when THIS member's saved
-      // key needs updating: below Full during grace, or stale/invalid.
-      const myKeyAlert = await keyHealthForUser(dbUser);
-      result.keyAlert = myKeyAlert.needsUpdate ? myKeyAlert : null;
 
-res.json(result);
+    // Key health alert â-” only populated (non-null) when THIS member's saved
+    // key needs updating: below Full during grace, or stale/invalid.
+    const myKeyAlert = await keyHealthForUser(dbUser);
+    result.keyAlert = myKeyAlert.needsUpdate ? myKeyAlert : null;
+
+    res.json(result);
   } catch (err) {
     console.error('My Day API error:', err.message);
     res.status(500).json({ error: err.message });
   }
 });
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 // ORGANIZED CRIME TRACKING API
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 const {
   refreshFactionCrimes,
