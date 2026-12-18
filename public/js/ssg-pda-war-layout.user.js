@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name SSG War Layout PDA
 // @namespace https://ssg-server.onrender.com
-// @version 1.2.3
+// @version 1.2.4
 // @description War and faction info page member status + cooldown icons - PDA friendly
 // @author SSG Team
 // @license MIT
@@ -288,6 +288,18 @@
         }
         return n >= 4 ? el : null;
     }
+
+    // Removes badge strips that are no longer directly under their own member's row
+    // (happens after Torn re-sorts the table)
+    function pruneStrips() {
+        document.querySelectorAll('.ssg-pda-badges[data-xid]').forEach(function (s) {
+            var prev = s.previousElementSibling;
+            var l = prev && prev.querySelector('a[href*="profiles.php"]');
+            var m = l && (l.getAttribute('href') || '').match(/[?&]XID=(\d+)/i);
+            if (!m || m[1] !== s.dataset.xid) s.remove();
+        });
+    }
+
     function memberId(m) {
         return m.xid || m.id || m.player_id || m.userId || m.user_id || m.userID;
     }
@@ -337,6 +349,7 @@
         var byId = {};
         state.members.forEach(function (m) {
             if (!onTargetTab()) { clearAll(); return; }
+            pruneStrips();
             var id = memberId(m);
             if (id) byId[String(id)] = m;
         });
@@ -388,6 +401,8 @@
                     box.style.cssText = compact ? COMPACT_STYLE + 'padding:2px 6px;' : INLINE_STYLE;
                     anchor.insertAdjacentElement('afterend', box);
                 }
+                if (rowEl) box.dataset.xid = match[1];
+                
                 if (box.dataset.ssg !== html) {
                     box.dataset.ssg = html;
                     box.innerHTML = html;
