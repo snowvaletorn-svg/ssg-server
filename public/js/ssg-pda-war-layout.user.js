@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name SSG War Layout PDA
 // @namespace https://ssg-server.onrender.com
-// @version 1.1.17
+// @version 1.1.18
 // @description War and faction info page member status + cooldown icons - PDA friendly
 // @author SSG Team
 // @license MIT
@@ -46,6 +46,15 @@
         }
         statusBanner = document.createElement('div');
         statusBanner.id = 'ssg-pda-war-banner';
+        statusBanner.onclick = function () {
+            var m = state.members[5] || state.members[0];
+            var needle = m ? m.name : '';
+            var el = null;
+            document.querySelectorAll('li, tr').forEach(function (x) {
+                if (!el && needle && x.textContent.indexOf(needle) > -1 && x.textContent.length < 600) el = x;
+            });
+            alert(el ? el.outerHTML.slice(0, 1500) : 'No row found containing "' + needle + '"');
+        };
         statusBanner.style.cssText =
             'position:fixed;top:0;left:0;right:0;z-index:999999;padding:6px 10px;font-family:sans-serif;font-size:12px;' +
             'color:#fff;font-weight:600;text-align:center;box-shadow:0 2px 4px rgba(0,0,0,0.3);';
@@ -126,7 +135,7 @@
         if (load('token') && load('player_id')) {
             state.token = load('token');
             state.factionId = CONFIG.factionId;
-            showBanner('SSG PDA WAR v1.1.17: Token cached, registered', '#2ecc71');
+            showBanner('SSG PDA WAR v1.1.18: Token cached, registered', '#2ecc71');
             return true;
         }
 
@@ -147,7 +156,7 @@
                 save('player_id', result.playerId);
                 save('player_name', result.playerName);
                 save('faction_id', CONFIG.factionId);
-                showBanner('SSG PDA WAR v1.1.17: Registered OK', '#2ecc71');
+                showBanner('SSG PDA WAR v1.1.18: Registered OK', '#2ecc71');
                 return true;
             }
             alert('Registration failed: ' + (result.error || 'Unknown error'));
@@ -239,7 +248,7 @@
 
     // ─── RENDER ───────────────────────────────────────────────────────────────
     var observer = null;
-    var VERSION = '1.1.17';
+    var VERSION = '1.1.18';
     var CELL_WIDTH = 190; // px, width of the new Cooldowns column
     var INLINE_STYLE = 'display:inline-flex;flex-wrap:wrap;gap:3px;margin-left:4px;font-size:10px;font-weight:600;line-height:14px;vertical-align:middle;';
     var CELL_INNER_STYLE = 'display:flex;flex-wrap:wrap;gap:3px;align-items:center;font-size:10px;font-weight:600;line-height:14px;';
@@ -334,13 +343,17 @@
                 decorated++;
             } else {
                 // War page etc.: small inline badges after the name
-                var box = link.nextElementSibling;
+                // On narrow info pages, put the badges in a strip after the whole row,
+                // so the row's fixed height / overflow can't clip them
+                var rowEl = (compact && state.pageType === 'info') ? link.closest('li') : null;
+                var anchor = rowEl || link;
+                var box = anchor.nextElementSibling;
                 if (box && !box.classList.contains('ssg-pda-badges')) box = null;
                 if (!box) {
                     box = document.createElement(compact ? 'div' : 'span');
                     box.className = 'ssg-pda-badges';
-                    box.style.cssText = compact ? COMPACT_STYLE : INLINE_STYLE;
-                    link.insertAdjacentElement('afterend', box);
+                    box.style.cssText = compact ? COMPACT_STYLE + 'padding:2px 6px;' : INLINE_STYLE;
+                    anchor.insertAdjacentElement('afterend', box);
                 }
                 if (box.dataset.ssg !== html) {
                     box.dataset.ssg = html;
@@ -413,7 +426,7 @@
         state.pageType = detectPageType();
         log('Detected page type:', state.pageType);
 
-        showBanner('SSG PDA WAR v1.1.17: Script loaded (' + state.pageType + ')', '#2d3748');
+        showBanner('SSG PDA WAR v1.1.18: Script loaded (' + state.pageType + ')', '#2d3748');
 
         if (!(await register())) return;
         startObserver();
