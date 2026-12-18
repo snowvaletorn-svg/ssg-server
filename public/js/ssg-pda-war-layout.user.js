@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name SSG War Layout PDA
 // @namespace https://ssg-server.onrender.com
-// @version 1.1.4
+// @version 1.1.5
 // @description War and faction info page member status + cooldown icons - PDA friendly
 // @author SSG Team
 // @license MIT
@@ -26,8 +26,39 @@
     // log() always shows in console — use it for critical diagnostics.
     // dbg() only shows when debug mode is on: localStorage.setItem('pda_war_debug', '1')
     var DEBUG = localStorage.getItem('pda_war_debug') === '1';
-    function log() { console.log.apply(console, ['[SSG PDA WAR]'].concat(Array.prototype.slice.call(arguments)); }
-    function dbg() { if (DEBUG) console.log.apply(console, ['[SSG PDA WAR]'].concat(Array.prototype.slice.call(arguments)); }
+    function log() {
+        var args = ['[SSG PDA WAR]'].concat(Array.prototype.slice.call(arguments));
+        console.log.apply(console, args);
+    }
+    function dbg() {
+        if (!DEBUG) return;
+        var args = ['[SSG PDA WAR]'].concat(Array.prototype.slice.call(arguments));
+        console.log.apply(console, args);
+    }
+
+    // ─── VISIBLE STATUS BANNER (since Torn blocks F12) ─────────────────────────
+    var statusBanner = null;
+    function showBanner(text, color) {
+        if (statusBanner) {
+            statusBanner.textContent = text;
+            statusBanner.style.background = color || '#2d3748';
+            return;
+        }
+        statusBanner = document.createElement('div');
+        statusBanner.id = 'ssg-pda-war-banner';
+        statusBanner.style.cssText =
+            'position:fixed;top:0;left:0;right:0;z-index:999999;padding:6px 10px;font-family:sans-serif;font-size:12px;' +
+            'color:#fff;font-weight:600;text-align:center;box-shadow:0 2px 4px rgba(0,0,0,0.3);';
+        document.body.insertBefore(statusBanner, document.body.firstChild);
+        statusBanner.textContent = text;
+        statusBanner.style.background = color || '#2d3748';
+    }
+    function hideBanner() {
+        if (statusBanner && statusBanner.parentNode) {
+            statusBanner.parentNode.removeChild(statusBanner);
+            statusBanner = null;
+        }
+    }
 
     var CONFIG = {
         serverUrl: localStorage.getItem('pda_war_server_url') || 'https://ssg-server.onrender.com',
@@ -191,39 +222,55 @@
         // Strategy 2: Link-based decoration — append badges after profile links
         var linkResult = renderByLink(byId);
         log('Link-based decoration:', linkResult.decorated, 'decorated /', linkResult.skipped, 'skipped');
+
+        // Visible banner summary
+        if (columnResult.decorated > 0 || linkResult.decorated > 0) {
+            showBanner('SSG PDA WAR: ' + (columnResult.decorated + linkResult.decorated) + ' members decorated', '#2ecc71');
+        } else if (state.members.length > 0) {
+            showBanner('SSG PDA WAR: ' + state.members.length + ' members loaded, 0 decorated — DOM may not match', '#e67e22');
+        } else {
+            showBanner('SSG PDA WAR: No member data from server', '#ff4444');
+        }
     }
 
     // ─── COLUMN-BASED INJECTION ───────────────────────────────────────────────
-    // Finds table rows containing member profile links, extracts the XID, and
-    // injects badges into a target cell (Icons column, or fallback cells).
+    // Finds rows/containers containing member profile links, extracts the XID,
+    // and injects badges into a target cell (Icons column, or fallback cells).
     function renderByColumn(byId) {
         var decorated = 0;
         var skipped = 0;
 
-        var rowSelectors = [
+        // Try many possible row/container selectors — Torn may use tr, div, li, etc.
+        var containerSelectors = [
             'tr',
             '.member-row',
             '[class*="member"]',
-            'tbody tr'
+            'tbody tr',
+            '.list-item',
+            '[class*="list-item"]',
+            '.faction-member',
+            '[class*="faction-member"]',
+            '.user-row',
+            '[class*="user-row"]'
         ];
 
-        var rows = [];
-        for (var i = 0; i < rowSelectors.length; i++) {
-            var found = document.querySelectorAll(rowSelectors[i]);
+        var containers = [];
+        for (var i = 0; i < containerSelectors.length; i++) {
+            var found = document.querySelectorAll(containerSelectors[i]);
             if (found.length > 0) {
-                rows = found;
-                log('Row selector "' + rowSelectors[i] + '": found', found.length, 'rows');
+                containers = found;
+                log('Container selector "' + containerSelectors[i] + '": found', found.length, 'containers');
                 break;
             }
         }
 
-        if (rows.length === 0) {
-            log('No table rows found for column-based injection');
+        if (containers.length === 0) {
+            log('No containers found for column-based injection');
             return { decorated: 0, skipped: 0 };
         }
 
-        rows.forEach(function (row) {
-            var link = row.querySelector('a[href*="profiles.php"]');
+        containers.forEach(function (container) {
+            var link = container.querySelector('a[href*="profiles.php"]');
             if (!link) {
                 skipped++;
                 return;
@@ -246,15 +293,16 @@
 
             var html = badgesFor(m);
 
+            // Find target cell: Icons column first, then any td, then container itself
             var targetCell = null;
-            var iconCells = row.querySelectorAll('td[class*="icon"], td[class*="Icon"], td[class*="ICON"]');
+            var iconCells = container.querySelectorAll('td[class*="icon"], td[class*="Icon"], td[class*="ICON"], [class*="icon-column"], [class*="icons-column"]');
             if (iconCells.length > 0) {
                 targetCell = iconCells[0];
                 dbg('Found Icons column cell via class match');
             }
 
             if (!targetCell) {
-                var tds = row.querySelectorAll('td');
+                var tds = container.querySelectorAll('td');
                 if (tds.length >= 2) {
                     targetCell = tds[1];
                     dbg('Using 2nd td cell as Icons column fallback');
@@ -262,16 +310,17 @@
             }
 
             if (!targetCell) {
-                var allTds = row.querySelectorAll('td');
+                var allTds = container.querySelectorAll('td');
                 if (allTds.length > 0) {
                     targetCell = allTds[allTds.length - 1];
                     dbg('Using last td cell as Icons column fallback');
                 }
             }
 
+            // No td cells — inject into the container itself
             if (!targetCell) {
-                skipped++;
-                return;
+                targetCell = container;
+                dbg('No td cells found, injecting into container itself');
             }
 
             var existing = targetCell.querySelector('.ssg-pda-badges');
@@ -356,6 +405,7 @@
     // ─── MAIN ─────────────────────────────────────────────────────────────────
     async function fetchMembers() {
         try {
+            showBanner('SSG PDA WAR: Loading member data…', '#2d3748');
             var result = await apiRequest('GET', '/api/torn/wars');
             log('API result:', result);
             if (result && result.members) {
@@ -363,9 +413,11 @@
                 dbg('Members loaded:', state.members.length);
                 render();
             } else {
+                showBanner('SSG PDA WAR: No member data from server', '#ff4444');
                 console.log('[SSG PDA WAR] No member list in response:', result);
             }
         } catch (err) {
+            showBanner('SSG PDA WAR: Fetch error — ' + (err && err.message ? err.message : err), '#ff4444');
             console.error('[SSG PDA WAR] fetch error:', err);
         }
     }
@@ -374,6 +426,8 @@
         log('Script loaded:', window.location.href);
         state.pageType = detectPageType();
         log('Detected page type:', state.pageType);
+
+        showBanner('SSG PDA WAR: Script loaded (' + state.pageType + ')', '#2d3748');
 
         if (!(await register())) return;
         startObserver();
