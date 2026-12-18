@@ -259,14 +259,17 @@
     function removeColumn() {
         document.querySelectorAll('.ssg-cd-cell').forEach(function (el) { el.remove(); });
     }
-    // Climbs up from a name link to the member-table row (the one with a Status cell).
-    // Returns null for links elsewhere, like the Leader / Co-leader section at the top.
+    // A member-table row is a row whose siblings (mostly) also contain profile links.
+    // The Leader / Co-leader card has only 1-2 such rows, so it's skipped.
     function findMemberRow(link) {
-        var el = link.parentElement;
-        for (var i = 0; el && el !== document.body && i < 8; i++, el = el.parentElement) {
-            if (findStatusCell(el, false)) return el;
+        var el = link.closest('li, tr, [class*="table-row"]');
+        if (!el || !el.parentElement) return null;
+        var sibs = el.parentElement.children;
+        var n = 0;
+        for (var i = 0; i < sibs.length; i++) {
+            if (sibs[i].querySelector('a[href*="profiles.php"]')) n++;
         }
-        return null;
+        return n >= 4 ? el : null;
     }
     function memberId(m) {
         return m.xid || m.id || m.player_id || m.userId || m.user_id || m.userID;
