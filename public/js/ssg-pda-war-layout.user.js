@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name SSG War Layout PDA
 // @namespace https://ssg-server.onrender.com
-// @version 1.2.0
+// @version 1.2.2
 // @description War and faction info page member status + cooldown icons - PDA friendly
 // @author SSG Team
 // @license MIT
@@ -486,6 +486,7 @@
         if (!(await register())) return;
         checkVersion();
         startObserver();
+        window.addEventListener('hashchange', function () { render(); });
         await fetchMembers();
         setInterval(fetchMembers, CONFIG.pollInterval);
     }
