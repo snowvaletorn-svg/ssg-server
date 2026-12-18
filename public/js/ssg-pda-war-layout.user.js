@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name SSG War Layout PDA
 // @namespace https://ssg-server.onrender.com
-// @version 1.1.16
+// @version 1.1.17
 // @description War and faction info page member status + cooldown icons - PDA friendly
 // @author SSG Team
 // @license MIT
@@ -126,7 +126,7 @@
         if (load('token') && load('player_id')) {
             state.token = load('token');
             state.factionId = CONFIG.factionId;
-            showBanner('SSG PDA WAR v1.1.16: Token cached, registered', '#2ecc71');
+            showBanner('SSG PDA WAR v1.1.17: Token cached, registered', '#2ecc71');
             return true;
         }
 
@@ -147,7 +147,7 @@
                 save('player_id', result.playerId);
                 save('player_name', result.playerName);
                 save('faction_id', CONFIG.factionId);
-                showBanner('SSG PDA WAR v1.1.16: Registered OK', '#2ecc71');
+                showBanner('SSG PDA WAR v1.1.17: Registered OK', '#2ecc71');
                 return true;
             }
             alert('Registration failed: ' + (result.error || 'Unknown error'));
@@ -171,10 +171,42 @@
         return '<span style="color:' + color + ';background:#2d3748;padding:1px 4px;border-radius:3px;white-space:nowrap;">' + text + '</span>';
     }
 
-    function energyBadge(value) {
+    function pick(obj, keys) {
+        if (!obj) return undefined;
+        for (var i = 0; i < keys.length; i++) {
+            if (obj[keys[i]] !== undefined && obj[keys[i]] !== null) return obj[keys[i]];
+        }
+        return undefined;
+    }
+
+    function getCd(m, name) {
+        var c = m.cooldowns || m.cooldown || {};
+        var v = pick(c, [name, name + '_cooldown', name + 'Cooldown']);
+        if (v === undefined) v = pick(m, [name + '_cooldown', name + 'Cooldown', name + 'Cd']);
+        return v === undefined ? undefined : Number(v);
+    }
+
+    function getEnergy(m) {
+        var v = pick(m.cooldowns, ['energy']);
+        if (v === undefined) v = pick(m, ['energy']);
+        if (v === undefined && m.bars) v = m.bars.energy;
+        if (v && typeof v === 'object') v = pick(v, ['current', 'value', 'amount']);
+        return v;
+    }
+
+    function getEnergyMax(m) {
+        var e = m.energy || (m.bars && m.bars.energy);
+        return e && typeof e === 'object' ? pick(e, ['maximum', 'max']) : undefined;
+    }
+
+    function energyBadge(value, max) {
         if (value === undefined || value === null) return badge('⚡ ?', '#999');
         var v = Math.round(Number(value) || 0);
-        return badge('⚡ ' + v, v >= 500 ? '#4caf50' : v >= 100 ? '#e67e22' : '#ff4444');
+        var m = Number(max) || 0;
+        var label = m ? v + '/' + m : String(v);
+        var pct = m ? v / m : (v >= 100 ? 1 : 0);
+        var color = pct >= 0.8 ? '#4caf50' : pct >= 0.4 ? '#e67e22' : '#ff4444';
+        return badge('⚡ ' + label, color);
     }
 
     function cooldownBadge(icon, seconds) {
@@ -194,26 +226,30 @@
     }
 
     function badgesFor(m) {
-        // On your own faction info page every member is yours
         var isOwn = state.pageType === 'info' ||
             Number(m.factionId) === Number(state.factionId) ||
             !!(m.faction && m.faction.name && m.faction.name.toLowerCase() === 'ssg');
         if (!isOwn) return statusBadge(m.status || m.statusText);
 
-        var c = m.cooldowns || {};
-        return energyBadge(c.energy !== undefined ? c.energy : m.energy) +
-            cooldownBadge('💊', c.drug) +
-            cooldownBadge('🏥', c.medical) +
-            cooldownBadge('🍺', c.booster);
+        return energyBadge(getEnergy(m), getEnergyMax(m)) +
+            cooldownBadge('💊', getCd(m, 'drug')) +
+            cooldownBadge('🏥', getCd(m, 'medical')) +
+            cooldownBadge('🍺', getCd(m, 'booster'));
     }
 
     // ─── RENDER ───────────────────────────────────────────────────────────────
     var observer = null;
-    var VERSION = '1.1.16';
+    var VERSION = '1.1.17';
     var CELL_WIDTH = 190; // px, width of the new Cooldowns column
     var INLINE_STYLE = 'display:inline-flex;flex-wrap:wrap;gap:3px;margin-left:4px;font-size:10px;font-weight:600;line-height:14px;vertical-align:middle;';
     var CELL_INNER_STYLE = 'display:flex;flex-wrap:wrap;gap:3px;align-items:center;font-size:10px;font-weight:600;line-height:14px;';
+    var COMPACT_STYLE = 'display:flex;flex-wrap:wrap;gap:3px;flex:0 0 100%;width:100%;margin-top:2px;font-size:10px;font-weight:600;line-height:14px;';
 
+    function isCompact() { return window.innerWidth < 900; }
+
+    function removeColumn() {
+        document.querySelectorAll('.ssg-cd-cell').forEach(function (el) { el.remove(); });
+    }
     function memberId(m) {
         return m.xid || m.id || m.player_id || m.userId || m.user_id || m.userID;
     }
@@ -375,7 +411,7 @@
         state.pageType = detectPageType();
         log('Detected page type:', state.pageType);
 
-        showBanner('SSG PDA WAR v1.1.16: Script loaded (' + state.pageType + ')', '#2d3748');
+        showBanner('SSG PDA WAR v1.1.17: Script loaded (' + state.pageType + ')', '#2d3748');
 
         if (!(await register())) return;
         startObserver();
