@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name SSG War Layout PDA
 // @namespace https://ssg-server.onrender.com
-// @version 1.1.7
+// @version 1.1.8
 // @description War and faction info page member status + cooldown icons - PDA friendly
 // @author SSG Team
 // @license MIT
@@ -122,6 +122,7 @@
         if (load('token') && load('player_id')) {
             state.token = load('token');
             state.factionId = CONFIG.factionId;
+            showBanner('SSG PDA WAR v1.1.7: Token cached, registered', '#2ecc71');
             return true;
         }
 
@@ -229,7 +230,7 @@
         } else if (state.members.length > 0) {
             showBanner('SSG PDA WAR: ' + state.members.length + ' members loaded, 0 decorated — DOM may not match', '#e67e22');
         } else {
-            showBanner('SSG PDA WAR: No member data from server', '#ff4444');
+            showBanner('SSG PDA WAR: Members loaded but 0 decorated — DOM may not match', '#e67e22');
         }
     }
 
@@ -405,7 +406,7 @@
     // ─── MAIN ─────────────────────────────────────────────────────────────────
     async function fetchMembers() {
         try {
-            showBanner('SSG PDA WAR v1.1.6: Loading member data…', '#2d3748');
+            showBanner('SSG PDA WAR v1.1.7: Loading member data…', '#2d3748');
             var result = await apiRequest('GET', '/api/torn/wars');
             log('API result:', result);
             if (result && result.members) {
@@ -431,7 +432,7 @@
         state.pageType = detectPageType();
         log('Detected page type:', state.pageType);
 
-        showBanner('SSG PDA WAR v1.1.6: Script loaded (' + state.pageType + ')', '#2d3748');
+        showBanner('SSG PDA WAR v1.1.7: Script loaded (' + state.pageType + ')', '#2d3748');
 
         if (!(await register())) return;
         startObserver();
