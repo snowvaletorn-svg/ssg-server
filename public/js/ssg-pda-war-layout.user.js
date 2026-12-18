@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name SSG War Layout PDA
 // @namespace https://ssg-server.onrender.com
-// @version 1.1.18
+// @version 1.1.19
 // @description War and faction info page member status + cooldown icons - PDA friendly
 // @author SSG Team
 // @license MIT
@@ -135,7 +135,7 @@
         if (load('token') && load('player_id')) {
             state.token = load('token');
             state.factionId = CONFIG.factionId;
-            showBanner('SSG PDA WAR v1.1.18: Token cached, registered', '#2ecc71');
+            showBanner('SSG PDA WAR v1.1.19: Token cached, registered', '#2ecc71');
             return true;
         }
 
@@ -156,7 +156,7 @@
                 save('player_id', result.playerId);
                 save('player_name', result.playerName);
                 save('faction_id', CONFIG.factionId);
-                showBanner('SSG PDA WAR v1.1.18: Registered OK', '#2ecc71');
+                showBanner('SSG PDA WAR v1.1.19: Registered OK', '#2ecc71');
                 return true;
             }
             alert('Registration failed: ' + (result.error || 'Unknown error'));
@@ -248,7 +248,7 @@
 
     // ─── RENDER ───────────────────────────────────────────────────────────────
     var observer = null;
-    var VERSION = '1.1.18';
+    var VERSION = '1.1.19';
     var CELL_WIDTH = 190; // px, width of the new Cooldowns column
     var INLINE_STYLE = 'display:inline-flex;flex-wrap:wrap;gap:3px;margin-left:4px;font-size:10px;font-weight:600;line-height:14px;vertical-align:middle;';
     var CELL_INNER_STYLE = 'display:flex;flex-wrap:wrap;gap:3px;align-items:center;font-size:10px;font-weight:600;line-height:14px;';
@@ -258,6 +258,15 @@
 
     function removeColumn() {
         document.querySelectorAll('.ssg-cd-cell').forEach(function (el) { el.remove(); });
+    }
+    // Climbs up from a name link to the member-table row (the one with a Status cell).
+    // Returns null for links elsewhere, like the Leader / Co-leader section at the top.
+    function findMemberRow(link) {
+        var el = link.parentElement;
+        for (var i = 0; el && el !== document.body && i < 8; i++, el = el.parentElement) {
+            if (findStatusCell(el, false)) return el;
+        }
+        return null;
     }
     function memberId(m) {
         return m.xid || m.id || m.player_id || m.userId || m.user_id || m.userID;
@@ -322,12 +331,15 @@
             var match = (link.getAttribute('href') || '').match(/[?&]XID=(\d+)/i);
             if (!match) return;
 
+            var memberRow = state.pageType === 'info' ? findMemberRow(link) : null;
+            if (state.pageType === 'info' && !memberRow) return; // not in the member table
+
             var m = byId[match[1]];
             if (!m) { noData++; return; }
             var html = badgesFor(m);
 
             if (useColumn) {
-                var row = link.closest('li, tr');
+                var row = memberRow;
                 if (!row) { noRow++; return; }
                 var cell = row.querySelector(':scope > .ssg-cd-cell');
                 if (!cell) {
@@ -345,7 +357,7 @@
                 // War page etc.: small inline badges after the name
                 // On narrow info pages, put the badges in a strip after the whole row,
                 // so the row's fixed height / overflow can't clip them
-                var rowEl = (compact && state.pageType === 'info') ? link.closest('li') : null;
+                var rowEl = (compact && state.pageType === 'info') ? memberRow : null;
                 var anchor = rowEl || link;
                 var box = anchor.nextElementSibling;
                 if (box && !box.classList.contains('ssg-pda-badges')) box = null;
@@ -426,7 +438,7 @@
         state.pageType = detectPageType();
         log('Detected page type:', state.pageType);
 
-        showBanner('SSG PDA WAR v1.1.18: Script loaded (' + state.pageType + ')', '#2d3748');
+        showBanner('SSG PDA WAR v1.1.19: Script loaded (' + state.pageType + ')', '#2d3748');
 
         if (!(await register())) return;
         startObserver();
