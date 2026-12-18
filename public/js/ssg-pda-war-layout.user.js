@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name SSG War Layout PDA
 // @namespace https://ssg-server.onrender.com
-// @version 1.2.8
+// @version 1.2.9
 // @description War and faction info page member status + cooldown icons - PDA friendly
 // @author SSG Team
 // @license MIT
@@ -80,8 +80,37 @@
     function hideBanner() {
         if (statusBanner && statusBanner.parentNode) {
             statusBanner.parentNode.removeChild(statusBanner);
-            statusBanner = null;
         }
+        statusBanner = null;
+    }
+
+    // ─── PERSISTENT REKEY BUTTON (always visible when registered) ──────────────
+    var rekeyButton = null;
+    function ensureRekeyButton() {
+        if (!load('token') || !load('player_id')) {
+            if (rekeyButton && rekeyButton.parentNode) {
+                rekeyButton.parentNode.removeChild(rekeyButton);
+                rekeyButton = null;
+            }
+            return;
+        }
+        if (rekeyButton) return;
+
+        rekeyButton = document.createElement('button');
+        rekeyButton.id = 'ssg-pda-rekey-btn';
+        rekeyButton.textContent = '⟳ Update API Key';
+        rekeyButton.style.cssText =
+            'position:fixed;top:10px;right:10px;z-index:999998;padding:6px 10px;' +
+            'font-family:sans-serif;font-size:11px;font-weight:600;color:#e4e6eb;' +
+            'background:#2d3748;border:1px solid #3a4455;border-radius:6px;cursor:pointer;' +
+            'box-shadow:0 2px 8px rgba(0,0,0,0.3);opacity:0.85;transition:opacity 0.2s;';
+        rekeyButton.addEventListener('mouseenter', function () { rekeyButton.style.opacity = '1'; });
+        rekeyButton.addEventListener('mouseleave', function () { rekeyButton.style.opacity = '0.85'; });
+        rekeyButton.addEventListener('click', function () {
+            save('token', ''); save('player_id', '');
+            location.reload();
+        });
+        document.body.appendChild(rekeyButton);
     }
 
     var CONFIG = {
@@ -300,11 +329,13 @@
         if (load('token') && load('player_id')) {
             state.token = load('token');
             state.factionId = CONFIG.factionId;
-            showBanner('SSG PDA WAR v1.2.8: Token cached, registered', '#2ecc71');
+            ensureRekeyButton();
+            showBanner('SSG PDA WAR v1.2.9: Token cached, registered', '#2ecc71');
             return true;
         }
 
         var ok = await showRegistrationModal();
+        if (ok) ensureRekeyButton();
         return ok;
     }
 
@@ -389,7 +420,7 @@
 
     // ─── RENDER ───────────────────────────────────────────────────────────────
     var observer = null;
-    var VERSION = '1.2.8';
+    var VERSION = '1.2.9';
     var CELL_WIDTH = 190; // px, width of the new Cooldowns column
     var INLINE_STYLE = 'display:inline-flex;flex-wrap:wrap;gap:3px;margin-left:4px;font-size:10px;font-weight:600;line-height:14px;vertical-align:middle;';
     var CELL_INNER_STYLE = 'display:flex;flex-wrap:wrap;gap:3px;align-items:center;font-size:10px;font-weight:600;line-height:14px;';
@@ -635,7 +666,8 @@
         if (state.pageType !== 'info' && state.pageType !== 'war') return;
         log('Detected page type:', state.pageType);
 
-        showBanner('SSG PDA WAR v1.2.8: Script loaded (' + state.pageType + ')', '#2d3748');
+        ensureRekeyButton();
+        showBanner('SSG PDA WAR v1.2.9: Script loaded (' + state.pageType + ')', '#2d3748');
 
 
         if (!(await register())) return;
