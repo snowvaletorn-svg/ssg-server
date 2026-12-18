@@ -1,0 +1,1 @@
+        return '<span style="color:' + color + ';background:#2d3748;padding:1px 4px;border-radius:3px;white-space:nowrap;">' + text + '</span>';
