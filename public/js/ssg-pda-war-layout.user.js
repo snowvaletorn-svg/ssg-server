@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name SSG War Layout PDA
 // @namespace https://ssg-server.onrender.com
-// @version 1.2.5
+// @version 1.2.6
 // @description War and faction info page member status + cooldown icons - PDA friendly
 // @author SSG Team
 // @license MIT
@@ -265,7 +265,7 @@
 
     // ─── RENDER ───────────────────────────────────────────────────────────────
     var observer = null;
-    var VERSION = '1.2.5';
+    var VERSION = '1.2.6';
     var CELL_WIDTH = 190; // px, width of the new Cooldowns column
     var INLINE_STYLE = 'display:inline-flex;flex-wrap:wrap;gap:3px;margin-left:4px;font-size:10px;font-weight:600;line-height:14px;vertical-align:middle;';
     var CELL_INNER_STYLE = 'display:flex;flex-wrap:wrap;gap:3px;align-items:center;font-size:10px;font-weight:600;line-height:14px;';
@@ -387,17 +387,20 @@
                 var rowEl = (compact && state.pageType === 'info') ? memberRow : null;
                 var html2 = html;
                 if (rowEl) {
-                    // Strip lives INSIDE the row, so sorting moves it with the row
                     var strip = rowEl.querySelector(':scope > .ssg-in-row');
                     if (!strip) {
                         strip = document.createElement('div');
                         strip.className = 'ssg-pda-badges ssg-in-row';
-                        strip.style.cssText = COMPACT_STYLE + 'padding:2px 6px;box-sizing:border-box;';
+                        strip.style.cssText = 'position:absolute;left:6px;right:6px;bottom:2px;display:flex;flex-wrap:wrap;' +
+                            'gap:3px;font-size:10px;font-weight:600;line-height:14px;';
                         rowEl.appendChild(strip);
                     }
-                    rowEl.style.flexWrap = 'wrap';
+                    // Make room for the strip without touching the row's own column layout
+                    rowEl.style.position = 'relative';
                     rowEl.style.height = 'auto';
                     rowEl.style.overflow = 'visible';
+                    rowEl.style.paddingBottom = '22px';
+                    rowEl.style.boxSizing = 'border-box';
                     // Always rewrite from this row's current member (fixes stale data after a sort)
                     if (strip.dataset.xid !== match[1] || strip.dataset.ssg !== html2) {
                         strip.dataset.xid = match[1];
