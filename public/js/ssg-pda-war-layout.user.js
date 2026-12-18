@@ -1,10 +1,12 @@
 // ==UserScript==
 // @name SSG War Layout PDA
 // @namespace https://ssg-server.onrender.com
-// @version 1.1.3
+// @version 1.1.4
 // @description War and faction info page member status + cooldown icons - PDA friendly
 // @author SSG Team
 // @license MIT
+// @match *://www.torn.com/factions.php*
+// @match *://torn.com/factions.php*
 // @match *://www.torn.com/factions.php?step=war*
 // @match *://www.torn.com/factions.php?step=your*
 // @match *://www.torn.com/factions.php?step=profile*
@@ -20,13 +22,29 @@
 (function () {
     'use strict';
 
+    // ─── DEBUG MODE ───────────────────────────────────────────────────────────
+    // Set to true in browser console: localStorage.setItem('pda_war_debug', '1')
+    var DEBUG = localStorage.getItem('pda_war_debug') === '1';
+    function dbg() { if (DEBUG) console.log.apply(console, ['[SSG PDA WAR]'].concat(Array.prototype.slice.call(arguments)); }
+
     var CONFIG = {
         serverUrl: localStorage.getItem('pda_war_server_url') || 'https://ssg-server.onrender.com',
         factionId: 53272,
         pollInterval: 5000
     };
 
-    var state = { token: null, factionId: null, members: [] };
+    var state = { token: null, factionId: null, members: [], pageType: null };
+
+    // ─── PAGE DETECTION ───────────────────────────────────────────────────────
+    function detectPageType() {
+        var href = window.location.href;
+        var stepMatch = href.match(/[?&]step=(\w+)/i);
+        var step = stepMatch ? stepMatch[1].toLowerCase() : '';
+        if (step === 'war') return 'war';
+        if (step === 'your') return 'info';
+        if (step === 'profile') return 'profile';
+        return 'unknown';
+    }
 
     function load(key) { return localStorage.getItem('pda_war_' + key) || ''; }
     function save(key, value) { localStorage.setItem('pda_war_' + key, String(value == null ? '' : value)); }
@@ -150,22 +168,51 @@
 
     // ─── RENDER ───────────────────────────────────────────────────────────────
     function render() {
+        dbg('Rendering page:', window.location.href);
+        dbg('Members in state:', state.members.length);
+        dbg('Profile links found:', document.querySelectorAll('a[href*="profiles.php"]').length);
+
         var byId = {};
         state.members.forEach(function (m) {
             var id = m.xid || m.id || m.player_id;
             if (id) byId[String(id)] = m;
         });
 
-        document.querySelectorAll('a[href*="profiles.php?XID="]').forEach(function (link) {
-            // Only decorate rows in lists, never chat
-            if (!link.closest('li, tr, .table-row') || link.closest('#chatRoot, [class*="chat"]')) return;
+        dbg('Members indexed by ID:', Object.keys(byId).length);
 
-            var match = link.getAttribute('href').match(/XID=(\d+)/);
-            var m = match && byId[match[1]];
+        // Match ALL profile links (broadened from profiles.php?XID= to profiles.php)
+        // Removed the li/tr/.table-row container restriction so Info page links are decorated.
+        // Chat links are still excluded.
+        var links = document.querySelectorAll('a[href*="profiles.php"]');
+        var decorated = 0;
+        var skipped = 0;
+
+        links.forEach(function (link) {
+            // Skip chat links
+            if (link.closest('#chatRoot, [class*="chat"]')) {
+                skipped++;
+                return;
+            }
+
+            var href = link.getAttribute('href') || '';
+            // Case-insensitive XID match (handles XID=, xid=, Xid=, etc.)
+            var match = href.match(/[?&]XID=(\d+)/i);
+            if (!match) {
+                skipped++;
+                return;
+            }
+
+            var xid = match[1];
+            var m = byId[xid];
             var box = link.nextElementSibling;
             if (box && !box.classList.contains('ssg-pda-badges')) box = null;
 
-            if (!m) { if (box) box.remove(); return; }
+            if (!m) {
+                dbg('No member data for XID', xid, '- skipping');
+                if (box) box.remove();
+                skipped++;
+                return;
+            }
 
             var html = badgesFor(m);
             if (!box) {
@@ -179,7 +226,10 @@
                 box.dataset.ssg = html;
                 box.innerHTML = html;
             }
+            decorated++;
         });
+
+        dbg('Decorated:', decorated, '| Skipped:', skipped);
     }
 
     // Torn loads lists and tabs after the page, so re-render when the page changes
@@ -195,8 +245,10 @@
     async function fetchMembers() {
         try {
             var result = await apiRequest('GET', '/api/torn/wars');
+            dbg('API result:', result);
             if (result && result.members) {
                 state.members = result.members;
+                dbg('Members loaded:', state.members.length);
                 render();
             } else {
                 console.log('[SSG PDA WAR] No member list in response:', result);
@@ -207,6 +259,10 @@
     }
 
     async function init() {
+        dbg('Script loaded:', window.location.href);
+        state.pageType = detectPageType();
+        dbg('Detected page type:', state.pageType);
+
         if (!(await register())) return;
         startObserver();
         await fetchMembers();

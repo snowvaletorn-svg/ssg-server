@@ -2664,8 +2664,33 @@ app.get('/api/torn/wars', isAuthenticated, isFactionMember, async (req, res) => 
     const warStart = rankedWar?.start || 0;
     const warEnd = rankedWar?.end || null; // null means war is still ongoing
 
+    // Always fetch the faction roster so the PDA script can display member
+    // status even when there is no active war.
+    const memberMap = {};
+    try {
+      const encodedKey = encodeURIComponent(factionKey.trim());
+      const rosterRes = await axios.get(
+        `https://api.torn.com/v2/faction/?selections=basic,members&key=${encodedKey}`
+      );
+      const rawMembers = rosterRes.data.members || [];
+      const rosterMembers = Array.isArray(rawMembers) ? rawMembers : Object.values(rawMembers);
+      rosterMembers.forEach(m => {
+        if (!m?.id) return;
+        memberMap[m.id] = {
+          id: m.id,
+          name: m.name,
+          position: m.position || null,
+          daysInFaction: m.days_in_faction ?? null,
+          hits: 0, assists: 0, losses: 0, respect: 0
+        };
+      });
+    } catch (err) {
+      console.error('Error fetching faction roster for wars endpoint:', err.message);
+    }
+
     if (!warStart) {
-      return res.json({ war: null, memberHits: [], totalWarAttacks: 0 });
+      const members = Object.values(memberMap);
+      return res.json({ war: null, members, memberHits: [], totalWarAttacks: 0 });
     }
 
     // Determine the enemy faction ID from the war data (factions is an array)
@@ -2743,7 +2768,7 @@ app.get('/api/torn/wars', isAuthenticated, isFactionMember, async (req, res) => 
 
     // Seed every current SSG member so the War Stats table shows all members
     // (including members with zero hits/losses), then merge in activity.
-    const memberMap = {};
+    // memberMap was already populated with the roster above.
 
     // Roles as of war start (leadership policy: growth pay is judged by the
     // role held when the war began). Uses the latest daily snapshot at or
@@ -2827,8 +2852,10 @@ app.get('/api/torn/wars', isAuthenticated, isFactionMember, async (req, res) => 
       (a, b) => b.hits - a.hits || b.assists - a.assists || a.losses - b.losses
     );
 
+    const members = Object.values(memberMap);
     res.json({
       war: warData.wars?.ranked || null,
+      members,
       memberHits,
       totalWarAttacks: memberHits.reduce((sum, m) => sum + m.hits, 0)
     });
