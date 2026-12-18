@@ -22,9 +22,11 @@
 (function () {
     'use strict';
 
-    // ─── DEBUG MODE ───────────────────────────────────────────────────────────
-    // Set to true in browser console: localStorage.setItem('pda_war_debug', '1')
+    // ─── LOGGING ──────────────────────────────────────────────────────────────
+    // log() always shows in console — use it for critical diagnostics.
+    // dbg() only shows when debug mode is on: localStorage.setItem('pda_war_debug', '1')
     var DEBUG = localStorage.getItem('pda_war_debug') === '1';
+    function log() { console.log.apply(console, ['[SSG PDA WAR]'].concat(Array.prototype.slice.call(arguments)); }
     function dbg() { if (DEBUG) console.log.apply(console, ['[SSG PDA WAR]'].concat(Array.prototype.slice.call(arguments)); }
 
     var CONFIG = {
@@ -167,10 +169,12 @@
     }
 
     // ─── RENDER ───────────────────────────────────────────────────────────────
+    // Tries column-based injection first (Icons column), then falls back to
+    // link-based decoration (after player name links).
     function render() {
-        dbg('Rendering page:', window.location.href);
-        dbg('Members in state:', state.members.length);
-        dbg('Profile links found:', document.querySelectorAll('a[href*="profiles.php"]').length);
+        log('Rendering page:', window.location.href);
+        log('Members in state:', state.members.length);
+        log('Profile links found:', document.querySelectorAll('a[href*="profiles.php"]').length);
 
         var byId = {};
         state.members.forEach(function (m) {
@@ -178,24 +182,134 @@
             if (id) byId[String(id)] = m;
         });
 
-        dbg('Members indexed by ID:', Object.keys(byId).length);
+        log('Members indexed by ID:', Object.keys(byId).length);
 
-        // Match ALL profile links (broadened from profiles.php?XID= to profiles.php)
-        // Removed the li/tr/.table-row container restriction so Info page links are decorated.
-        // Chat links are still excluded.
-        var links = document.querySelectorAll('a[href*="profiles.php"]');
+        // Strategy 1: Column-based injection — put badges into the Icons column cell
+        var columnResult = renderByColumn(byId);
+        log('Column-based decoration:', columnResult.decorated, 'decorated /', columnResult.skipped, 'skipped');
+
+        // Strategy 2: Link-based decoration — append badges after profile links
+        var linkResult = renderByLink(byId);
+        log('Link-based decoration:', linkResult.decorated, 'decorated /', linkResult.skipped, 'skipped');
+    }
+
+    // ─── COLUMN-BASED INJECTION ───────────────────────────────────────────────
+    // Finds table rows containing member profile links, extracts the XID, and
+    // injects badges into a target cell (Icons column, or fallback cells).
+    function renderByColumn(byId) {
         var decorated = 0;
         var skipped = 0;
 
+        var rowSelectors = [
+            'tr',
+            '.member-row',
+            '[class*="member"]',
+            'tbody tr'
+        ];
+
+        var rows = [];
+        for (var i = 0; i < rowSelectors.length; i++) {
+            var found = document.querySelectorAll(rowSelectors[i]);
+            if (found.length > 0) {
+                rows = found;
+                log('Row selector "' + rowSelectors[i] + '": found', found.length, 'rows');
+                break;
+            }
+        }
+
+        if (rows.length === 0) {
+            log('No table rows found for column-based injection');
+            return { decorated: 0, skipped: 0 };
+        }
+
+        rows.forEach(function (row) {
+            var link = row.querySelector('a[href*="profiles.php"]');
+            if (!link) {
+                skipped++;
+                return;
+            }
+
+            var href = link.getAttribute('href') || '';
+            var match = href.match(/[?&]XID=(\d+)/i);
+            if (!match) {
+                skipped++;
+                return;
+            }
+
+            var xid = match[1];
+            var m = byId[xid];
+            if (!m) {
+                dbg('No member data for XID', xid, '- skipping column injection');
+                skipped++;
+                return;
+            }
+
+            var html = badgesFor(m);
+
+            var targetCell = null;
+            var iconCells = row.querySelectorAll('td[class*="icon"], td[class*="Icon"], td[class*="ICON"]');
+            if (iconCells.length > 0) {
+                targetCell = iconCells[0];
+                dbg('Found Icons column cell via class match');
+            }
+
+            if (!targetCell) {
+                var tds = row.querySelectorAll('td');
+                if (tds.length >= 2) {
+                    targetCell = tds[1];
+                    dbg('Using 2nd td cell as Icons column fallback');
+                }
+            }
+
+            if (!targetCell) {
+                var allTds = row.querySelectorAll('td');
+                if (allTds.length > 0) {
+                    targetCell = allTds[allTds.length - 1];
+                    dbg('Using last td cell as Icons column fallback');
+                }
+            }
+
+            if (!targetCell) {
+                skipped++;
+                return;
+            }
+
+            var existing = targetCell.querySelector('.ssg-pda-badges');
+            if (existing) {
+                if (existing.dataset.ssg !== html) {
+                    existing.dataset.ssg = html;
+                    existing.innerHTML = html;
+                }
+                decorated++;
+                return;
+            }
+
+            var box = document.createElement('span');
+            box.className = 'ssg-pda-badges';
+            box.style.cssText = 'display:inline-flex;flex-wrap:wrap;gap:3px;margin-left:4px;font-size:10px;font-weight:600;line-height:14px;vertical-align:middle;';
+            box.innerHTML = html;
+            targetCell.appendChild(box);
+            decorated++;
+        });
+
+        return { decorated: decorated, skipped: skipped };
+    }
+
+    // ─── LINK-BASED DECORATION ────────────────────────────────────────────────
+    // Appends badges after profile links (original approach, works on War page).
+    function renderByLink(byId) {
+        var decorated = 0;
+        var skipped = 0;
+
+        var links = document.querySelectorAll('a[href*="profiles.php"]');
+
         links.forEach(function (link) {
-            // Skip chat links
             if (link.closest('#chatRoot, [class*="chat"]')) {
                 skipped++;
                 return;
             }
 
             var href = link.getAttribute('href') || '';
-            // Case-insensitive XID match (handles XID=, xid=, Xid=, etc.)
             var match = href.match(/[?&]XID=(\d+)/i);
             if (!match) {
                 skipped++;
@@ -208,7 +322,6 @@
             if (box && !box.classList.contains('ssg-pda-badges')) box = null;
 
             if (!m) {
-                dbg('No member data for XID', xid, '- skipping');
                 if (box) box.remove();
                 skipped++;
                 return;
@@ -221,7 +334,6 @@
                 box.style.cssText = 'display:inline-flex;flex-wrap:wrap;gap:3px;margin-left:4px;font-size:10px;font-weight:600;line-height:14px;vertical-align:middle;';
                 link.insertAdjacentElement('afterend', box);
             }
-            // Only touch the page when something changed, so the observer doesn't loop
             if (box.dataset.ssg !== html) {
                 box.dataset.ssg = html;
                 box.innerHTML = html;
@@ -229,7 +341,7 @@
             decorated++;
         });
 
-        dbg('Decorated:', decorated, '| Skipped:', skipped);
+        return { decorated: decorated, skipped: skipped };
     }
 
     // Torn loads lists and tabs after the page, so re-render when the page changes
@@ -245,7 +357,7 @@
     async function fetchMembers() {
         try {
             var result = await apiRequest('GET', '/api/torn/wars');
-            dbg('API result:', result);
+            log('API result:', result);
             if (result && result.members) {
                 state.members = result.members;
                 dbg('Members loaded:', state.members.length);
@@ -259,9 +371,9 @@
     }
 
     async function init() {
-        dbg('Script loaded:', window.location.href);
+        log('Script loaded:', window.location.href);
         state.pageType = detectPageType();
-        dbg('Detected page type:', state.pageType);
+        log('Detected page type:', state.pageType);
 
         if (!(await register())) return;
         startObserver();
