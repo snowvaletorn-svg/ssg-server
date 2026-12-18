@@ -2451,6 +2451,16 @@ app.get('/js/ssg-pda-war-layout.user.js', (req, res) => {
   res.sendFile(scriptPath);
 });
 
+app.get('/api/pda/script-version', (req, res) => {
+  const fs = require('fs');
+  const p = path.join(__dirname, 'public', 'js', 'ssg-pda-war-layout.user.js');
+  fs.readFile(p, 'utf8', (err, data) => {
+    if (err) return res.status(404).json({ error: 'Script not found' });
+    const m = data.match(/@version\s+([\d.]+)/);
+    res.json({ version: m ? m[1] : null });
+  });
+});
+
 // ---- PDA Registration endpoint ----------------------------------------------
 // Dedicated registration for SSG War Layout PDA script
 // Uses Torn API key validation, returns a session token
