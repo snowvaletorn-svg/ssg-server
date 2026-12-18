@@ -1,10 +1,12 @@
 // ==UserScript==
 // @name SSG War Layout PDA
 // @namespace https://ssg-server.onrender.com
-// @version 1.1.20
+// @version 1.2.0
 // @description War and faction info page member status + cooldown icons - PDA friendly
 // @author SSG Team
 // @license MIT
+// @updateURL    https://ssg-server.onrender.com/js/ssg-pda-war-layout.user.js
+// @downloadURL  https://ssg-server.onrender.com/js/ssg-pda-war-layout.user.js
 // @match *://www.torn.com/factions.php*
 // @match *://torn.com/factions.php*
 // @match *://www.torn.com/factions.php?step=war*
@@ -38,7 +40,15 @@
 
     // ─── VISIBLE STATUS BANNER (since Torn blocks F12) ─────────────────────────
     var statusBanner = null;
+    var updateNotice = null;
     function showBanner(text, color) {
+        if (updateNotice && color !== '#ff4444') { text = updateNotice; color = '#e67e22'; }
+        // Show only problems (orange/red) unless debug is on:
+        // localStorage.setItem('pda_war_banner', '1')
+        var isProblem = color === '#ff4444' || color === '#e67e22';
+        var always = localStorage.getItem('pda_war_banner') === '1';
+        if (!isProblem && !always) { hideBanner(); return; }
+
         if (statusBanner) {
             if (statusBanner.textContent !== text) statusBanner.textContent = text;
             statusBanner.style.background = color || '#2d3748';
@@ -46,15 +56,6 @@
         }
         statusBanner = document.createElement('div');
         statusBanner.id = 'ssg-pda-war-banner';
-        statusBanner.onclick = function () {
-            var m = state.members[5] || state.members[0];
-            var needle = m ? m.name : '';
-            var el = null;
-            document.querySelectorAll('li, tr').forEach(function (x) {
-                if (!el && needle && x.textContent.indexOf(needle) > -1 && x.textContent.length < 600) el = x;
-            });
-            alert(el ? el.outerHTML.slice(0, 1500) : 'No row found containing "' + needle + '"');
-        };
         statusBanner.style.cssText =
             'position:fixed;top:0;left:0;right:0;z-index:999999;padding:6px 10px;font-family:sans-serif;font-size:12px;' +
             'color:#fff;font-weight:600;text-align:center;box-shadow:0 2px 4px rgba(0,0,0,0.3);';
@@ -62,6 +63,7 @@
         statusBanner.textContent = text;
         statusBanner.style.background = color || '#2d3748';
     }
+
     function hideBanner() {
         if (statusBanner && statusBanner.parentNode) {
             statusBanner.parentNode.removeChild(statusBanner);
@@ -135,7 +137,7 @@
         if (load('token') && load('player_id')) {
             state.token = load('token');
             state.factionId = CONFIG.factionId;
-            showBanner('SSG PDA WAR v1.1.20: Token cached, registered', '#2ecc71');
+            showBanner('SSG PDA WAR v1.2.0: Token cached, registered', '#2ecc71');
             return true;
         }
 
@@ -156,7 +158,7 @@
                 save('player_id', result.playerId);
                 save('player_name', result.playerName);
                 save('faction_id', CONFIG.factionId);
-                showBanner('SSG PDA WAR v1.1.20: Registered OK', '#2ecc71');
+                showBanner('SSG PDA WAR v1.2.0: Registered OK', '#2ecc71');
                 return true;
             }
             alert('Registration failed: ' + (result.error || 'Unknown error'));
@@ -248,13 +250,13 @@
 
     // ─── RENDER ───────────────────────────────────────────────────────────────
     var observer = null;
-    var VERSION = '1.1.20';
+    var VERSION = '1.2.0';
     var CELL_WIDTH = 190; // px, width of the new Cooldowns column
     var INLINE_STYLE = 'display:inline-flex;flex-wrap:wrap;gap:3px;margin-left:4px;font-size:10px;font-weight:600;line-height:14px;vertical-align:middle;';
     var CELL_INNER_STYLE = 'display:flex;flex-wrap:wrap;gap:3px;align-items:center;font-size:10px;font-weight:600;line-height:14px;';
     var COMPACT_STYLE = 'display:flex;flex-wrap:wrap;gap:3px;flex:0 0 100%;width:100%;margin-top:2px;font-size:10px;font-weight:600;line-height:14px;';
 
-    function isCompact() { return window.innerWidth < 900; }
+    function isCompact() { return state.pageType === 'info' || window.innerWidth < 900; }
 
     function removeColumn() {
         document.querySelectorAll('.ssg-cd-cell').forEach(function (el) { el.remove(); });
@@ -436,14 +438,35 @@
         }
     }
 
+    function newer(a, b) { // true if version a is higher than b
+        var x = String(a).split('.'), y = String(b).split('.');
+        for (var i = 0; i < Math.max(x.length, y.length); i++) {
+            var d = (parseInt(x[i], 10) || 0) - (parseInt(y[i], 10) || 0);
+            if (d) return d > 0;
+        }
+        return false;
+    }
+
+    async function checkVersion() {
+        try {
+            var r = await apiRequest('GET', '/api/pda/script-version');
+            if (r && r.version && newer(r.version, VERSION)) {
+                updateNotice = 'SSG script update available (v' + r.version + '). Reinstall from ' +
+                    CONFIG.serverUrl + '/js/ssg-pda-war-layout.user.js';
+            }
+        } catch (e) { /* not critical */ }
+    }
+
     async function init() {
         log('Script loaded:', window.location.href);
         state.pageType = detectPageType();
         log('Detected page type:', state.pageType);
 
-        showBanner('SSG PDA WAR v1.1.20: Script loaded (' + state.pageType + ')', '#2d3748');
+        showBanner('SSG PDA WAR v1.2.0: Script loaded (' + state.pageType + ')', '#2d3748');
+
 
         if (!(await register())) return;
+        checkVersion();
         startObserver();
         await fetchMembers();
         setInterval(fetchMembers, CONFIG.pollInterval);
