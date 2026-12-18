@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name SSG War Layout PDA
 // @namespace https://ssg-server.onrender.com
-// @version 1.1.8
+// @version 1.1.9
 // @description War and faction info page member status + cooldown icons - PDA friendly
 // @author SSG Team
 // @license MIT
@@ -143,6 +143,7 @@
                 save('player_id', result.playerId);
                 save('player_name', result.playerName);
                 save('faction_id', CONFIG.factionId);
+                showBanner('SSG PDA WAR v1.1.8: Registered OK', '#2ecc71');
                 return true;
             }
             alert('Registration failed: ' + (result.error || 'Unknown error'));
@@ -225,12 +226,14 @@
         log('Link-based decoration:', linkResult.decorated, 'decorated /', linkResult.skipped, 'skipped');
 
         // Visible banner summary
-        if (columnResult.decorated > 0 || linkResult.decorated > 0) {
-            showBanner('SSG PDA WAR: ' + (columnResult.decorated + linkResult.decorated) + ' members decorated', '#2ecc71');
+        var totalDecorated = columnResult.decorated + linkResult.decorated;
+        var profileLinks = document.querySelectorAll('a[href*="profiles.php"]').length;
+        if (totalDecorated > 0) {
+            showBanner('SSG PDA WAR v1.1.8: ' + totalDecorated + ' members decorated', '#2ecc71');
         } else if (state.members.length > 0) {
-            showBanner('SSG PDA WAR: ' + state.members.length + ' members loaded, 0 decorated — DOM may not match', '#e67e22');
+            showBanner('SSG PDA WAR v1.1.8: ' + state.members.length + ' members, ' + profileLinks + ' profile links, 0 decorated — DOM mismatch', '#e67e22');
         } else {
-            showBanner('SSG PDA WAR: Members loaded but 0 decorated — DOM may not match', '#e67e22');
+            showBanner('SSG PDA WAR v1.1.8: No member data from server', '#ff4444');
         }
     }
 
@@ -252,7 +255,16 @@
             '.faction-member',
             '[class*="faction-member"]',
             '.user-row',
-            '[class*="user-row"]'
+            '[class*="user-row"]',
+            '.faction-list div',
+            '[class*="faction-list"]',
+            '.members-list',
+            '[class*="members-list"]',
+            '.member-list-item',
+            '[class*="member-list-item"]',
+            'div[class*="row"]',
+            '.card',
+            '[class*="card"]'
         ];
 
         var containers = [];
@@ -406,7 +418,7 @@
     // ─── MAIN ─────────────────────────────────────────────────────────────────
     async function fetchMembers() {
         try {
-            showBanner('SSG PDA WAR v1.1.7: Loading member data…', '#2d3748');
+            showBanner('SSG PDA WAR v1.1.8: Loading member data…', '#2d3748');
             var result = await apiRequest('GET', '/api/torn/wars');
             log('API result:', result);
             if (result && result.members) {
