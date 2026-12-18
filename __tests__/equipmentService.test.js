@@ -269,6 +269,39 @@ describe('equipmentService.getEquipmentLoadout (network)', () => {
     expect(res.ok).toBe(false);
     expect(axios.get).not.toHaveBeenCalled();
   });
+
+  test('caches weaponexp for 24h and reuses on subsequent calls', async () => {
+    axios.get.mockResolvedValueOnce({ data: equipmentPayload() });
+    axios.get.mockResolvedValueOnce({ data: { weaponexp: [{ exp: 5000, name: 'China Lake' }] } });
+    const res1 = await getEquipmentLoadout('KEY123');
+    expect(res1.ok).toBe(true);
+    expect(res1.data.mostUsedWeapon.name).toBe('China Lake');
+    expect(axios.get).toHaveBeenCalledTimes(2);
+
+    // Second call should use cache, not call weaponexp again
+    axios.get.mockResolvedValueOnce({ data: equipmentPayload() });
+    const res2 = await getEquipmentLoadout('KEY123');
+    expect(res2.ok).toBe(true);
+    expect(res2.data.mostUsedWeapon.name).toBe('China Lake');
+    // Only equipment called again, not weaponexp
+    expect(axios.get).toHaveBeenCalledTimes(3);
+  });
+
+  test('valid cache avoids weaponexp API call entirely', async () => {
+    // First call populates cache
+    axios.get.mockResolvedValueOnce({ data: equipmentPayload() });
+    axios.get.mockResolvedValueOnce({ data: { weaponexp: [{ exp: 5000, name: 'China Lake' }] } });
+    await getEquipmentLoadout('KEY123');
+    expect(axios.get).toHaveBeenCalledTimes(2);
+
+    // Second call with valid cache - should only call equipment, not weaponexp
+    axios.get.mockResolvedValueOnce({ data: equipmentPayload() });
+    const res = await getEquipmentLoadout('KEY123');
+    expect(res.ok).toBe(true);
+    expect(res.data.mostUsedWeapon.name).toBe('China Lake');
+    // Only equipment called, weaponexp skipped due to valid cache
+    expect(axios.get).toHaveBeenCalledTimes(3);
+  });
 });
 
 describe('equipmentService.evaluateGear (network)', () => {

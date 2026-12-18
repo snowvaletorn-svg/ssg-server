@@ -37,8 +37,14 @@ const SLOT_LABELS = {
 const WEAPON_SLOT_TO_WEAV3R_TYPE = { 1: 'primary', 2: 'secondary', 3: 'melee' };
 
 let evalCache = new Map(); // key → { value, expiry }
+let weaponExpCache = new Map(); // apiKey → { value, expiry }
 
-function clearCaches() { evalCache = new Map(); }
+const WEAPON_EXP_CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
+
+function clearCaches() {
+  evalCache = new Map();
+  weaponExpCache = new Map();
+}
 
 // ── Normalization ────────────────────────────────────────────────────────────
 
@@ -212,16 +218,27 @@ async function getEquipmentLoadout(apiKey) {
 
     const loadout = buildLoadout(res.data);
 
-    // weaponexp is a nice-to-have: "most used" falls back to primary without it.
+    // weaponexp: cached for 24h so "most used" survives temporary API failures.
     let weaponExp = null;
-    try {
-      const expRes = await axios.get('https://api.torn.com/v2/user/weaponexp', {
-        params: { key: trimmed },
-        timeout: 15000
-      });
-      if (!expRes.data?.error) weaponExp = expRes.data;
-    } catch (err) {
-      console.warn('Equipment: weaponexp fetch failed (non-fatal):', err.message);
+    const cacheKey = trimmed;
+    const cached = weaponExpCache.get(cacheKey);
+    if (cached && Date.now() < cached.expiry) {
+      weaponExp = cached.value;
+    } else {
+      try {
+        const expRes = await axios.get('https://api.torn.com/v2/user/weaponexp', {
+          params: { key: trimmed },
+          timeout: 15000
+        });
+        if (!expRes.data?.error) {
+          weaponExp = expRes.data;
+          weaponExpCache.set(cacheKey, { value: weaponExp, expiry: Date.now() + WEAPON_EXP_CACHE_TTL });
+        }
+      } catch (err) {
+        console.warn('Equipment: weaponexp fetch failed (non-fatal):', err.message);
+        // Try to use stale cache if available
+        if (cached) weaponExp = cached.value;
+      }
     }
 
     const mostUsedWeapon = pickMostUsedWeapon(loadout, weaponExp);
@@ -299,6 +316,7 @@ module.exports = {
   buildArmorEvalParams,
   normalizeRankedRows,
   clearCaches,
+  weaponExpCache,
   SLOT_LABELS
 };
 
