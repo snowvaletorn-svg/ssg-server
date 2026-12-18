@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name SSG War Layout PDA
 // @namespace https://ssg-server.onrender.com
-// @version 1.1.6
+// @version 1.1.7
 // @description War and faction info page member status + cooldown icons - PDA friendly
 // @author SSG Team
 // @license MIT
@@ -86,7 +86,7 @@
     function apiRequest(method, path, body) {
         var url = CONFIG.serverUrl + path;
         var headers = { 'Content-Type': 'application/json' };
-        if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
+        if (state.token) headers.Authorization = 'Bearer ' + state.token;
         var data = body ? JSON.stringify(body) : null;
         // Include the status and reply in errors so failures can be diagnosed
         var parse = function (r) {
@@ -97,10 +97,10 @@
 
         // Torn PDA's own functions first, then userscript managers, then fetch
         var request;
-        if (method === 'GET' && typeof PDA_httpGet === 'function') {
-            request = PDA_httpGet(url, headers).then(parse);
-        } else if (method === 'POST' && typeof PDA_httpPost === 'function') {
-            request = PDA_httpPost(url, headers, data).then(parse);
+        if (method === 'GET' && typeof window.PDA_httpGet === 'function') {
+            request = window.PDA_httpGet(url, headers).then(parse);
+        } else if (method === 'POST' && typeof window.PDA_httpPost === 'function') {
+            request = window.PDA_httpPost(url, headers, data).then(parse);
         } else if (typeof GM_xmlhttpRequest !== 'undefined') {
             request = new Promise(function (resolve, reject) {
                 GM_xmlhttpRequest({
