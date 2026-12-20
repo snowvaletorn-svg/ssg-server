@@ -994,13 +994,19 @@ async function getAccessibleCompaniesForUser(req) {
   // ...plus any company they currently work at (by Torn ID across all rosters)
   const memberCompanyIds = new Set(directed.map(c => c.companyId));
   const dbUser = await User.findOne({ tornPlayerId: userId }, 'tornApiKey tornPlayerId');
+  let apiKey = null;
   if (dbUser?.tornApiKey) {
-    const workCompanyId = await detectUserCompany(userId, decryptOrRaw(dbUser.tornApiKey));
-    if (workCompanyId) {
-      const workCompany = allCompanies.find(c => c.companyId === workCompanyId);
-      if (workCompany && !memberCompanyIds.has(workCompanyId)) {
-        directed.push(workCompany);
-      }
+    try {
+      apiKey = decryptOrRaw(dbUser.tornApiKey);
+    } catch (e) {
+      console.error('Failed to decrypt API key for company lookup:', e.message);
+    }
+  }
+  const workCompanyId = await detectUserCompany(userId, apiKey);
+  if (workCompanyId) {
+    const workCompany = allCompanies.find(c => c.companyId === workCompanyId);
+    if (workCompany && !memberCompanyIds.has(workCompanyId)) {
+      directed.push(workCompany);
     }
   }
 
