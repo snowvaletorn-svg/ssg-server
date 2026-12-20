@@ -1390,13 +1390,11 @@ app.get('/dashboard', isAuthenticated, async (req, res) => {
   const isImpersonating = hasPositionGroup(req.session.user, 'ownership') && req.session.impersonateRole;
 
   const user = await User.findOne({ tornPlayerId: req.session.userId });
-  const pinnedSections = user?.pinnedSections || [];
 
   if (isEmployee) {
     const factionKey = await getFactionApiKey();
     return res.render('landing', {
       user: req.session.user,
-      pinnedSections,
       accessibleTraining: [],
       hasSavedKey: !!user?.tornApiKey,
       tornApiKey: null,
@@ -1439,7 +1437,6 @@ app.get('/dashboard', isAuthenticated, async (req, res) => {
 
   res.render('landing', {
     user: req.session.user,
-    pinnedSections,
     accessibleTraining,
     hasSavedKey: !!user?.tornApiKey,
     tornApiKey: null,
@@ -1475,10 +1472,8 @@ app.get('/dashboard/honors', isAuthenticated, async (req, res) => {
   const isCompaniesAccess = accessibleCompanies.length > 0;
 
   res.render('honors', {
-    user: req.session.user,
-    pinnedSections: user?.pinnedSections || [],
-    hasSavedKey: !!user?.tornApiKey,
-    userEmail: user?.email || null,
+        user: req.session.user,
+    hasSavedKey    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1504,10 +1499,8 @@ app.get('/dashboard/crime-record', isAuthenticated, async (req, res) => {
   const isCompaniesAccess = accessibleCompanies.length > 0;
 
   res.render('crime-record', {
-    user: req.session.user,
-    pinnedSections: user?.pinnedSections || [],
-    hasSavedKey: !!user?.tornApiKey,
-    userEmail: user?.email || null,
+                user: req.session.user,
+    hasSavedKey    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1533,10 +1526,8 @@ app.get('/dashboard/racing', isAuthenticated, async (req, res) => {
   const isCompaniesAccess = accessibleCompanies.length > 0;
 
   res.render('racing', {
-    user: req.session.user,
-    pinnedSections: user?.pinnedSections || [],
-    hasSavedKey: !!user?.tornApiKey,
-    userEmail: user?.email || null,
+                user: req.session.user,
+    hasSavedKey    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1564,10 +1555,8 @@ app.get('/dashboard/member-overview', isAuthenticated, async (req, res) => {
   const isCompaniesAccess = accessibleCompanies.length > 0;
 
   res.render('member-overview', {
-    user: req.session.user,
-    pinnedSections: user?.pinnedSections || [],
-    hasSavedKey: !!user?.tornApiKey,
-    userEmail: user?.email || null,
+                user: req.session.user,
+    hasSavedKey    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1596,10 +1585,8 @@ app.get('/dashboard/admin', isAuthenticated, async (req, res) => {
   const isCompaniesAccess = accessibleCompanies.length > 0;
 
   res.render('admin', {
-    user: req.session.user,
-    pinnedSections: user?.pinnedSections || [],
-    hasSavedKey: !!user?.tornApiKey,
-    userEmail: user?.email || null,
+                user: req.session.user,
+    hasSavedKey    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1626,10 +1613,8 @@ app.get('/dashboard/admin/member-overview', isAuthenticated, async (req, res) =>
   const isCompaniesAccess = accessibleCompanies.length > 0;
 
   res.render('member-overview', {
-    user: req.session.user,
-    pinnedSections: user?.pinnedSections || [],
-    hasSavedKey: !!user?.tornApiKey,
-    userEmail: user?.email || null,
+                user: req.session.user,
+    hasSavedKey    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1655,10 +1640,8 @@ app.get('/dashboard/admin/member-equipment', isAuthenticated, async (req, res) =
   const isCompaniesAccess = accessibleCompanies.length > 0;
 
   res.render('admin-member-equipment', {
-    user: req.session.user,
-    pinnedSections: user?.pinnedSections || [],
-    hasSavedKey: !!user?.tornApiKey,
-    userEmail: user?.email || null,
+                user: req.session.user,
+    hasSavedKey    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1684,10 +1667,8 @@ app.get('/dashboard/admin/faction-loans', isAuthenticated, async (req, res) => {
   const isCompaniesAccess = accessibleCompanies.length > 0;
 
   res.render('admin-faction-loans', {
-    user: req.session.user,
-    pinnedSections: user?.pinnedSections || [],
-    hasSavedKey: !!user?.tornApiKey,
-    userEmail: user?.email || null,
+                user: req.session.user,
+    hasSavedKey    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1713,10 +1694,8 @@ app.get('/dashboard/admin/weapon-armor', isAuthenticated, async (req, res) => {
   const isCompaniesAccess = accessibleCompanies.length > 0;
 
   res.render('admin-weapon-armor', {
-    user: req.session.user,
-    pinnedSections: user?.pinnedSections || [],
-    hasSavedKey: !!user?.tornApiKey,
-    userEmail: user?.email || null,
+                user: req.session.user,
+    hasSavedKey    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1742,10 +1721,8 @@ app.get('/dashboard/admin/medical-inventory', isAuthenticated, async (req, res) 
   const isCompaniesAccess = accessibleCompanies.length > 0;
 
   res.render('admin-medical-inventory', {
-    user: req.session.user,
-    pinnedSections: user?.pinnedSections || [],
-    hasSavedKey: !!user?.tornApiKey,
-    userEmail: user?.email || null,
+                user: req.session.user,
+    hasSavedKey    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1771,10 +1748,8 @@ app.get('/dashboard/admin/drug-inventory', isAuthenticated, async (req, res) => 
   const isCompaniesAccess = accessibleCompanies.length > 0;
 
   res.render('admin-drug-inventory', {
-    user: req.session.user,
-    pinnedSections: user?.pinnedSections || [],
-    hasSavedKey: !!user?.tornApiKey,
-    userEmail: user?.email || null,
+                user: req.session.user,
+    hasSavedKey    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1800,10 +1775,8 @@ app.get('/dashboard/admin/utilities-inventory', isAuthenticated, async (req, res
   const isCompaniesAccess = accessibleCompanies.length > 0;
 
   res.render('admin-utilities-inventory', {
-    user: req.session.user,
-    pinnedSections: user?.pinnedSections || [],
-    hasSavedKey: !!user?.tornApiKey,
-    userEmail: user?.email || null,
+                user: req.session.user,
+    hasSavedKey    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1833,10 +1806,8 @@ app.get('/dashboard/admin/weekly-snapshot', isAuthenticated, async (req, res) =>
   const isCompaniesAccess = accessibleCompanies.length > 0;
 
   res.render('admin-weekly-snapshot', {
-    user: req.session.user,
-    pinnedSections: user?.pinnedSections || [],
-    hasSavedKey: !!user?.tornApiKey,
-    userEmail: user?.email || null,
+                user: req.session.user,
+    hasSavedKey    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1858,15 +1829,13 @@ app.get('/dashboard/:section', isAuthenticated, async (req, res) => {
   const defaultSection = req.params.section;
 
   const user = await User.findOne({ tornPlayerId: req.session.userId });
-  const pinnedSections = user?.pinnedSections || [];
 
   if (isEmployee) {
     const factionKey = await getFactionApiKey();
     return res.render('dashboard', {
       user: req.session.user,
       defaultSection,
-      pinnedSections,
-      accessibleTraining: [],
+        accessibleTraining: [],
       hasSavedKey: !!user?.tornApiKey,
       tornApiKey: null,
       userEmail: null,
@@ -1909,7 +1878,6 @@ app.get('/dashboard/:section', isAuthenticated, async (req, res) => {
   res.render('dashboard', {
     user: req.session.user,
     defaultSection,
-    pinnedSections,
     accessibleTraining,
     hasSavedKey: !!user?.tornApiKey,
     tornApiKey: null,
@@ -1928,66 +1896,6 @@ app.get('/dashboard/:section', isAuthenticated, async (req, res) => {
     isTestUser: false,
     isUtilityLoaning: await isUtilityLoaningUser(req.session.user)
   });
-});
-
-// ---- API: Get user's pinned dashboard sections ----------------------------------
-app.get('/api/user/favorites', isAuthenticated, async (req, res) => {
-  try {
-    const user = await User.findOne({ tornPlayerId: req.session.userId }, 'pinnedSections');
-    res.json({ pinnedSections: user?.pinnedSections || [] });
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to load pinned sections: ' + err.message });
-  }
-});
-
-// ---- API: Pin a dashboard section ----------------------------------------------
-app.post('/api/user/favorites/:sectionId', isAuthenticated, async (req, res) => {
-  try {
-    const { sectionId } = req.params;
-    if (!sectionId) return res.status(400).json({ error: 'Section ID is required' });
-
-    const user = await User.findOne({ tornPlayerId: req.session.userId }, 'pinnedSections');
-    if (!user) return res.status(404).json({ error: 'User not found' });
-
-    const pinned = user.pinnedSections || [];
-    if (pinned.includes(sectionId)) {
-      return res.json({ success: true, pinnedSections: pinned, message: 'Already pinned' });
-    }
-    if (pinned.length >= 6) {
-      return res.status(400).json({ error: 'Maximum of 6 pinned sections reached' });
-    }
-
-    const updated = await User.findOneAndUpdate(
-      { tornPlayerId: req.session.userId },
-      { $push: { pinnedSections: sectionId }, updatedAt: new Date() },
-      { new: true }
-    );
-    if (!updated) return res.status(500).json({ error: 'Failed to pin section: user not found' });
-    res.json({ success: true, pinnedSections: updated.pinnedSections });
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to pin section: ' + err.message });
-  }
-});
-
-// ---- API: Unpin a dashboard section --------------------------------------------
-app.delete('/api/user/favorites/:sectionId', isAuthenticated, async (req, res) => {
-  try {
-    const { sectionId } = req.params;
-    if (!sectionId) return res.status(400).json({ error: 'Section ID is required' });
-
-    const user = await User.findOne({ tornPlayerId: req.session.userId }, 'pinnedSections');
-    if (!user) return res.status(404).json({ error: 'User not found' });
-
-    const updated = await User.findOneAndUpdate(
-      { tornPlayerId: req.session.userId },
-      { $pull: { pinnedSections: sectionId }, updatedAt: new Date() },
-      { new: true }
-    );
-    if (!updated) return res.status(500).json({ error: 'Failed to unpin section: user not found' });
-    res.json({ success: true, pinnedSections: updated.pinnedSections });
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to unpin section: ' + err.message });
-  }
 });
 
 // Logout

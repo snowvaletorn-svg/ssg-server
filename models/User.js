@@ -36,9 +36,6 @@ const userSchema = new mongoose.Schema({
 
   // TornStats API key (per-user, free service; enables spy-based enemy stat splits)
   tornStatsKey: { type: String, default: null },
-
-  // Pinned dashboard sections (favorites), max 6
-  pinnedSections: { type: [String], default: [] }
 });
 
 userSchema.pre('save', function(next) {

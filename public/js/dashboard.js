@@ -202,9 +202,6 @@ function showSection(sectionId, el) {
   // Update the URL hash so the section is linkable/shareable
   window.location.hash = sectionId;
 
-  // Re-render pin toggle button for the newly active section
-  renderPinnedButtons();
-
   if (sectionId === 'my-day') { fetchMyDay(); }
   if (sectionId === 'torn') { fetchTornUser(); fetchStatGoals(); }
   if (sectionId === 'gym-gains') { initGymGains(); }
@@ -221,80 +218,6 @@ function showSection(sectionId, el) {
 // Navigate to a section via full page load (used by pinned buttons)
 function navigateToSection(section) {
   window.location.href = '/dashboard/' + section;
-}
-
-// ── Favorites (Pinned Sections) ───────────────────────────────────────────────
-let userPinnedSections = [];
-
-async function fetchFavorites() {
-  try {
-    const res = await fetch('/api/user/favorites');
-    if (!res.ok) return;
-    const data = await res.json();
-    userPinnedSections = data.pinnedSections || [];
-    renderPinnedButtons();
-  } catch (err) {
-    console.error('Failed to load favorites:', err.message);
-  }
-}
-
-async function togglePin(sectionId, btnEl) {
-  const isPinned = userPinnedSections.includes(sectionId);
-  try {
-    if (isPinned) {
-      const res = await fetch(`/api/user/favorites/${sectionId}`, { method: 'DELETE' });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        btnEl.title = data.error || 'Failed to unpin';
-        setTimeout(() => { btnEl.title = 'Unpin from favorites'; }, 2000);
-        return;
-      }
-      userPinnedSections = userPinnedSections.filter(id => id !== sectionId);
-    } else {
-      const res = await fetch(`/api/user/favorites/${sectionId}`, { method: 'POST' });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        btnEl.title = data.error || 'Failed to pin';
-        setTimeout(() => { btnEl.title = 'Pin to favorites'; }, 2000);
-        return;
-      }
-      userPinnedSections.push(sectionId);
-    }
-    renderPinnedButtons();
-  } catch (err) {
-    console.error('Failed to toggle pin:', err.message);
-    btnEl.title = 'Error: ' + err.message;
-    setTimeout(() => { btnEl.title = isPinned ? 'Unpin from favorites' : 'Pin to favorites'; }, 2000);
-  }
-}
-
-function renderPinnedButtons() {
-  // Render pin toggle buttons on each section page header
-  document.querySelectorAll('.section.active .section-header').forEach(header => {
-    // Remove existing pin button
-    const existing = header.querySelector('.pin-toggle-btn');
-    if (existing) existing.remove();
-
-    const sectionId = header.closest('.section')?.id;
-    if (!sectionId) return;
-
-    const isPinned = userPinnedSections.includes(sectionId);
-    const pinBtn = document.createElement('button');
-    pinBtn.className = 'pin-toggle-btn';
-    pinBtn.title = isPinned ? 'Unpin from favorites' : 'Pin to favorites';
-    pinBtn.innerHTML = isPinned ? '📌' : '📌';
-    pinBtn.style.background = 'none';
-    pinBtn.style.border = 'none';
-    pinBtn.style.color = isPinned ? '#f0a500' : '#666';
-    pinBtn.style.cursor = 'pointer';
-    pinBtn.style.fontSize = '1.1rem';
-    pinBtn.style.padding = '0.25rem';
-    pinBtn.onclick = (e) => {
-      e.stopPropagation();
-      togglePin(sectionId, pinBtn);
-    };
-    header.appendChild(pinBtn);
-  });
 }
 
 // ── My Day Dashboard ──────────────────────────────────────────────────────────
@@ -8756,9 +8679,6 @@ function renderRollResult(data) {
 
 // ── Page Initialization ───────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
-  // Load user's pinned sections
-  fetchFavorites();
-});
 
 // Re-render admin tabs that have data when crossing the mobile/desktop breakpoint.
 window.matchMedia('(max-width: 768px)').addEventListener('change', () => {
