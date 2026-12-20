@@ -85,73 +85,8 @@
         statusBanner = null;
     }
 
-    // ─── PERSISTENT REKEY BUTTON (always visible when registered) ──────────────
-    var rekeyButton = null;
-    var dragging = false;
-    var dragOffset = { x: 0, y: 0 };
-
-    function ensureRekeyButton() {
-        if (!load('token') || !load('player_id')) {
-            if (rekeyButton && rekeyButton.parentNode) {
-                rekeyButton.parentNode.removeChild(rekeyButton);
-                rekeyButton = null;
-            }
-            return;
-        }
-        if (rekeyButton) return;
-
-        rekeyButton = document.createElement('button');
-        rekeyButton.id = 'ssg-pda-rekey-btn';
-        rekeyButton.textContent = '⟳ Update API Key';
-
-        // Load saved position or default to top-right
-        var savedPos = localStorage.getItem('pda_war_rekey_pos');
-        var style = 'padding:6px 10px;font-family:sans-serif;font-size:11px;font-weight:600;' +
-            'color:#e4e6eb;background:#2d3748;border:1px solid #3a4455;border-radius:6px;' +
-            'cursor:move;box-shadow:0 2px 8px rgba(0,0,0,0.3);opacity:0.85;' +
-            'z-index:999998;position:fixed;';
-
-        if (savedPos) {
-            style += savedPos;
-        } else {
-            style += 'top:10px;right:10px;';
-        }
-
-        rekeyButton.style.cssText = style;
-
-        rekeyButton.addEventListener('mousedown', function (e) {
-            if (e.button !== 0) return;
-            dragging = true;
-            dragOffset.x = e.clientX - rekeyButton.offsetLeft;
-            dragOffset.y = e.clientY - rekeyButton.offsetTop;
-            rekeyButton.style.opacity = '1';
-            e.preventDefault();
-        });
-
-        window.addEventListener('mousemove', function (e) {
-            if (!dragging) return;
-            rekeyButton.style.left = (e.clientX - dragOffset.x) + 'px';
-            rekeyButton.style.top = (e.clientY - dragOffset.y) + 'px';
-            rekeyButton.style.right = 'auto';
-        });
-
-        window.addEventListener('mouseup', function () {
-            if (!dragging) return;
-            dragging = false;
-            // Save position
-            var pos = 'left:' + rekeyButton.style.left + ';top:' + rekeyButton.style.top + ';';
-            localStorage.setItem('pda_war_rekey_pos', pos);
-        });
-
-        rekeyButton.addEventListener('mouseenter', function () { if (!dragging) rekeyButton.style.opacity = '1'; });
-        rekeyButton.addEventListener('mouseleave', function () { if (!dragging) rekeyButton.style.opacity = '0.85'; });
-        rekeyButton.addEventListener('click', function () {
-            save('token', ''); save('player_id', '');
-            location.reload();
-        });
-
-        document.body.appendChild(rekeyButton);
-    }
+    // ─── PERSISTENT REKEY BUTTON (REMOVED) ──
+    // Auto-registration handles first-use and expired keys instead.
 
     var CONFIG = {
         serverUrl: localStorage.getItem('pda_war_server_url') || 'https://ssg-server.onrender.com',
@@ -381,13 +316,11 @@ var reviveCache = {};
         if (load('token') && load('player_id')) {
             state.token = load('token');
             state.factionId = CONFIG.factionId;
-            ensureRekeyButton();
-            showBanner('SSG PDA WAR v1.2.9: Token cached, registered', '#2ecc71');
+            showBanner('SSG PDA WAR: Token cached, registered', '#2ecc71');
             return true;
         }
 
         var ok = await showRegistrationModal();
-        if (ok) ensureRekeyButton();
         return ok;
     }
 
@@ -787,10 +720,14 @@ var reviveCache = {};
                 lastFetchInfo = null;
             } else {
                 if (result && result.error === 'Unauthorized') {
-                    // Old/expired token: clear it so the next page load re-registers
+                    // Key no longer valid: clear it and re-register automatically
                     save('token', ''); save('player_id', '');
                     state.token = null;
-                    lastFetchInfo = 'Session expired. Reload the page to re-register.';
+                    lastFetchInfo = 'Session expired. Re-registering…';
+                    if (await register()) {
+                        await fetchMembers();
+                    }
+                    return;
                 } else {
                     lastFetchInfo = path + ': ' + (result && result.error
                         ? 'server says "' + result.error + '"'
@@ -830,8 +767,6 @@ var reviveCache = {};
         state.pageType = detectPageType();
         if (state.pageType !== 'info' && state.pageType !== 'war') return;
         log('Detected page type:', state.pageType);
-
-        ensureRekeyButton();
 
         if (!(await register())) return;
         checkVersion();

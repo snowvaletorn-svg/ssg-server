@@ -561,6 +561,9 @@
             <div class="section-header">
               <h3>Faction Stats</h3>
               <button class="btn btn-primary btn-small" onclick="fetchFaction()">↻ Refresh</button>
+              <% if (isOwner) { %>
+              <button class="btn btn-small btn-outline" onclick="showFactionKeyForm()">Update Key</button>
+              <% } %>
               <button class="btn btn-small btn-outline" onclick="openHelp('faction')">❓ Help</button>
             </div>
             <div id="faction-data">
