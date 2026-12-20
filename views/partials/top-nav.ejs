@@ -9,6 +9,30 @@
 
     <!-- Pinned Favorites -->
     <div class="top-nav-pinned">
+      <% const sectionIcon = (sec) => {
+        const icons = {
+          'my-day': '🏠',
+          'profile': '👤',
+          'torn': '🎮',
+          'honors': '🏅',
+          'crime-record': '🔪',
+          'racing': '🏎️',
+          'gym-gains': '💪',
+          'targets': '🎯',
+          'faction': '⚔️',
+          'war': '🪖',
+          'oc': '🗝️',
+          'travel': '✈️',
+          'training': '📚',
+          'bank-rates': '🏦',
+          'stocks': '📈',
+          'competition': '🏆',
+          'scripts': '📜',
+          'companies': '🏢',
+          'admin': '🛡️'
+        };
+        return icons[sec] || '📄';
+      }; %>
       <% pinnedSections.forEach(function(sec) { %>
         <button class="nav-pin-btn" data-section="<%- sec %>" title="<%- sec %>" onclick="navigateToSection('<%- sec %>')">
           <span class="pin-icon"><%= sectionIcon(sec) %></span>
