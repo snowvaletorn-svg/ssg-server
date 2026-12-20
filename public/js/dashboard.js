@@ -243,16 +243,28 @@ async function togglePin(sectionId, btnEl) {
   try {
     if (isPinned) {
       const res = await fetch(`/api/user/favorites/${sectionId}`, { method: 'DELETE' });
-      if (!res.ok) return;
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        btnEl.title = data.error || 'Failed to unpin';
+        setTimeout(() => { btnEl.title = 'Unpin from favorites'; }, 2000);
+        return;
+      }
       userPinnedSections = userPinnedSections.filter(id => id !== sectionId);
     } else {
       const res = await fetch(`/api/user/favorites/${sectionId}`, { method: 'POST' });
-      if (!res.ok) return;
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        btnEl.title = data.error || 'Failed to pin';
+        setTimeout(() => { btnEl.title = 'Pin to favorites'; }, 2000);
+        return;
+      }
       userPinnedSections.push(sectionId);
     }
     renderPinnedButtons();
   } catch (err) {
     console.error('Failed to toggle pin:', err.message);
+    btnEl.title = 'Error: ' + err.message;
+    setTimeout(() => { btnEl.title = isPinned ? 'Unpin from favorites' : 'Pin to favorites'; }, 2000);
   }
 }
 

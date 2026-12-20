@@ -1940,7 +1940,7 @@ app.post('/api/user/favorites/:sectionId', isAuthenticated, async (req, res) => 
     const { sectionId } = req.params;
     if (!sectionId) return res.status(400).json({ error: 'Section ID is required' });
 
-    const user = await User.findOne({ tornPlayerId: req.session.userId });
+    const user = await User.findOne({ tornPlayerId: req.session.userId }, 'pinnedSections');
     if (!user) return res.status(404).json({ error: 'User not found' });
 
     const pinned = user.pinnedSections || [];
@@ -1951,12 +1951,12 @@ app.post('/api/user/favorites/:sectionId', isAuthenticated, async (req, res) => 
       return res.status(400).json({ error: 'Maximum of 6 pinned sections reached' });
     }
 
-    pinned.push(sectionId);
-    await User.findOneAndUpdate(
+    const updated = await User.findOneAndUpdate(
       { tornPlayerId: req.session.userId },
-      { pinnedSections: pinned, updatedAt: new Date() }
+      { $push: { pinnedSections: sectionId }, updatedAt: new Date() },
+      { new: true }
     );
-    res.json({ success: true, pinnedSections: pinned });
+    res.json({ success: true, pinnedSections: updated.pinnedSections });
   } catch (err) {
     res.status(500).json({ error: 'Failed to pin section: ' + err.message });
   }
@@ -1968,15 +1968,15 @@ app.delete('/api/user/favorites/:sectionId', isAuthenticated, async (req, res) =
     const { sectionId } = req.params;
     if (!sectionId) return res.status(400).json({ error: 'Section ID is required' });
 
-    const user = await User.findOne({ tornPlayerId: req.session.userId });
+    const user = await User.findOne({ tornPlayerId: req.session.userId }, 'pinnedSections');
     if (!user) return res.status(404).json({ error: 'User not found' });
 
-    const pinned = (user.pinnedSections || []).filter(id => id !== sectionId);
-    await User.findOneAndUpdate(
+    const updated = await User.findOneAndUpdate(
       { tornPlayerId: req.session.userId },
-      { pinnedSections: pinned, updatedAt: new Date() }
+      { $pull: { pinnedSections: sectionId }, updatedAt: new Date() },
+      { new: true }
     );
-    res.json({ success: true, pinnedSections: pinned });
+    res.json({ success: true, pinnedSections: updated.pinnedSections });
   } catch (err) {
     res.status(500).json({ error: 'Failed to unpin section: ' + err.message });
   }
