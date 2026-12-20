@@ -38,7 +38,7 @@ const userSchema = new mongoose.Schema({
   tornStatsKey: { type: String, default: null },
 
   // Pinned dashboard sections (favorites), max 6
-  pinnedSections: { type: [String], default: [], validate: [v => v.length <= 6, 'Max 6 pinned sections'] }
+  pinnedSections: { type: [String], default: [] }
 });
 
 userSchema.pre('save', function(next) {

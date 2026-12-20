@@ -1962,6 +1962,7 @@ app.post('/api/user/favorites/:sectionId', isAuthenticated, async (req, res) => 
       { $push: { pinnedSections: sectionId }, updatedAt: new Date() },
       { new: true }
     );
+    if (!updated) return res.status(500).json({ error: 'Failed to pin section: user not found' });
     res.json({ success: true, pinnedSections: updated.pinnedSections });
   } catch (err) {
     res.status(500).json({ error: 'Failed to pin section: ' + err.message });
@@ -1982,6 +1983,7 @@ app.delete('/api/user/favorites/:sectionId', isAuthenticated, async (req, res) =
       { $pull: { pinnedSections: sectionId }, updatedAt: new Date() },
       { new: true }
     );
+    if (!updated) return res.status(500).json({ error: 'Failed to unpin section: user not found' });
     res.json({ success: true, pinnedSections: updated.pinnedSections });
   } catch (err) {
     res.status(500).json({ error: 'Failed to unpin section: ' + err.message });
@@ -7432,5 +7434,12 @@ app.get('/api/stock/restock-countdown', isAuthenticated, (req, res) => {
 //     res.send(data);
 //   });
 // });
+
+// ---- GLOBAL ERROR HANDLER -------------------------------------------------------
+// Catches any unhandled errors from route handlers that slip through try/catch.
+app.use((err, req, res, next) => {
+  console.error('Unhandled error:', err.stack || err.message);
+  res.status(500).json({ error: 'Internal server error: ' + (err.message || 'unknown error') });
+});
 
 module.exports = app;
