@@ -36,27 +36,8 @@
         <!-- Welcome Header -->
         <header class="landing-header">
           <h1>Welcome back, <strong><%= user.ssgNick || user.username %></strong></h1>
-          <p class="landing-subtitle">Choose a section to get started. Pin your favorites for quick access from the top bar.</p>
+          <p class="landing-subtitle">Choose a section to get started.</p>
         </header>
-
-        <!-- Pinned Favorites (if any) -->
-        <% if (pinnedSections && pinnedSections.length > 0) { %>
-        <div class="landing-section">
-          <div class="landing-section-header">
-            <h2>📌 Pinned Favorites</h2>
-            <a href="/dashboard" class="landing-section-link">Manage pins →</a>
-          </div>
-          <div class="card-grid pinned-grid">
-            <% pinnedSections.forEach(function(sec) { %>
-            <a href="/dashboard/<%= sec %>" class="landing-card">
-              <div class="card-icon"><%= sectionIcon(sec) %></div>
-              <div class="card-title"><%= sec.charAt(0).toUpperCase() + sec.slice(1).replace('-', ' ') %></div>
-              <div class="card-pin">Pinned</div>
-            </a>
-            <% }); %>
-          </div>
-        </div>
-        <% } %>
 
         <!-- All Sections -->
         <div class="landing-section">
