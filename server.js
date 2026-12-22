@@ -1473,7 +1473,8 @@ app.get('/dashboard/honors', isAuthenticated, async (req, res) => {
 
   res.render('honors', {
         user: req.session.user,
-    hasSavedKey    userEmail: user?.email || null,
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1500,7 +1501,8 @@ app.get('/dashboard/crime-record', isAuthenticated, async (req, res) => {
 
   res.render('crime-record', {
                 user: req.session.user,
-    hasSavedKey    userEmail: user?.email || null,
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1527,7 +1529,8 @@ app.get('/dashboard/racing', isAuthenticated, async (req, res) => {
 
   res.render('racing', {
                 user: req.session.user,
-    hasSavedKey    userEmail: user?.email || null,
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1556,7 +1559,8 @@ app.get('/dashboard/member-overview', isAuthenticated, async (req, res) => {
 
   res.render('member-overview', {
                 user: req.session.user,
-    hasSavedKey    userEmail: user?.email || null,
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1586,7 +1590,8 @@ app.get('/dashboard/admin', isAuthenticated, async (req, res) => {
 
   res.render('admin', {
                 user: req.session.user,
-    hasSavedKey    userEmail: user?.email || null,
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1614,7 +1619,8 @@ app.get('/dashboard/admin/member-overview', isAuthenticated, async (req, res) =>
 
   res.render('member-overview', {
                 user: req.session.user,
-    hasSavedKey    userEmail: user?.email || null,
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1641,7 +1647,8 @@ app.get('/dashboard/admin/member-equipment', isAuthenticated, async (req, res) =
 
   res.render('admin-member-equipment', {
                 user: req.session.user,
-    hasSavedKey    userEmail: user?.email || null,
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1668,7 +1675,8 @@ app.get('/dashboard/admin/faction-loans', isAuthenticated, async (req, res) => {
 
   res.render('admin-faction-loans', {
                 user: req.session.user,
-    hasSavedKey    userEmail: user?.email || null,
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1695,7 +1703,8 @@ app.get('/dashboard/admin/weapon-armor', isAuthenticated, async (req, res) => {
 
   res.render('admin-weapon-armor', {
                 user: req.session.user,
-    hasSavedKey    userEmail: user?.email || null,
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1722,7 +1731,8 @@ app.get('/dashboard/admin/medical-inventory', isAuthenticated, async (req, res) 
 
   res.render('admin-medical-inventory', {
                 user: req.session.user,
-    hasSavedKey    userEmail: user?.email || null,
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1749,7 +1759,8 @@ app.get('/dashboard/admin/drug-inventory', isAuthenticated, async (req, res) => 
 
   res.render('admin-drug-inventory', {
                 user: req.session.user,
-    hasSavedKey    userEmail: user?.email || null,
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1776,7 +1787,8 @@ app.get('/dashboard/admin/utilities-inventory', isAuthenticated, async (req, res
 
   res.render('admin-utilities-inventory', {
                 user: req.session.user,
-    hasSavedKey    userEmail: user?.email || null,
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
@@ -1807,7 +1819,8 @@ app.get('/dashboard/admin/weekly-snapshot', isAuthenticated, async (req, res) =>
 
   res.render('admin-weekly-snapshot', {
                 user: req.session.user,
-    hasSavedKey    userEmail: user?.email || null,
+    hasSavedKey: !!user?.tornApiKey,
+    userEmail: user?.email || null,
     isOwner,
     realIsOwner,
     isLeadership,
