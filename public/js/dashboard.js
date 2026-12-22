@@ -8684,5 +8684,6 @@ document.addEventListener('DOMContentLoaded', () => {
 window.matchMedia('(max-width: 768px)').addEventListener('change', () => {
   if (overviewData.length) renderMemberOverview();
   if (loansData.length) renderFactionLoans(loansData, null, null);
-  if (memberEquipmentData.length) renderMemberEquipment(memberEquipmentData, { snapshotDate: memberEquipmentSnapshotDate || null });
+    if (memberEquipmentData.length) renderMemberEquipment(memberEquipmentData, { snapshotDate: memberEquipmentSnapshotDate || null });
+  });
 });
